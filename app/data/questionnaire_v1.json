@@ -1,0 +1,39 @@
+{
+  "id": "rheuma_screening_v1",
+  "weights_version": "draft-v1",
+  "blocks": [
+    {
+      "code": "A",
+      "questions": [
+        {"code": "A1", "type": "boolean", "required": true,
+         "text": "Беспокоит боль или припухлость в суставах?",
+         "weights": {"yes": 1, "no": 0}},
+        {"code": "A2", "type": "boolean", "required": true,
+         "text": "Боль/припухлость сохраняются более 6 недель?",
+         "weights": {"yes": 2, "no": 0}},
+        {"code": "A6", "type": "single_choice", "required": true,
+         "text": "Сколько длится скованность после пробуждения?",
+         "options": [
+           {"value": "lt30", "label": "< 30 мин", "weight": 0},
+           {"value": "30-60", "label": "30–60 мин", "weight": 1},
+           {"value": "gt60", "label": "> 60 мин", "weight": 2}
+         ]}
+      ]
+    },
+    {
+      "code": "V",
+      "red_flag": true,
+      "interrupt": true,
+      "questions": [
+        {"code": "В1", "type": "boolean", "required": true,
+         "text": "Острое воспаление одного сустава с невозможностью движения?",
+         "red_flag": true}
+      ]
+    }
+  ],
+  "scoring": {
+    "sum_blocks": ["A", "Б", "Г"],
+    "thresholds": {"low": [0, 4], "medium": [5, 10], "high": [11, null]},
+    "red_flag_overrides": true
+  }
+}
