@@ -48,11 +48,12 @@ async def submit_answer(token: uuid.UUID, payload: AnswerIn, db: DB) -> AnswerOu
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "unknown question_code")
 
     try:
-        weight = q.score(payload.question_code, payload.value)
+        calculated_weight = q.score(payload.question_code, payload.value)
+        weight = int(calculated_weight) if calculated_weight is not None else 0
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
 
-    # idempotent upsert по (session_id, question_code)
+        # idempotent upsert по (session_id, question_code)
     existing = (await db.execute(
         select(ScreeningAnswer).where(
             ScreeningAnswer.session_id == s.id,
@@ -68,7 +69,7 @@ async def submit_answer(token: uuid.UUID, payload: AnswerIn, db: DB) -> AnswerOu
             session_id=s.id,
             question_code=payload.question_code,
             value=payload.value,
-            weighted_score=weight,
+            weighted_score=weight,  # Теперь здесь 100% будет число
         ))
 
     # немедленный пересчёт по всем ответам
@@ -84,7 +85,14 @@ async def submit_answer(token: uuid.UUID, payload: AnswerIn, db: DB) -> AnswerOu
         await _complete(db, s)
 
     await db.commit()
-    return AnswerOut(question_code=payload.question_code, weighted_score=weight)
+
+    # ИСПРАВЛЕНИЕ: Возвращаем флаг фронтенду!
+    is_red_flag = result.level == "red_flag"
+    return AnswerOut(
+        question_code=payload.question_code,
+        weighted_score=weight,
+        is_red_flag_triggered=is_red_flag
+    )
 
 
 @router.post("/sessions/{token}/complete", response_model=ResultOut)

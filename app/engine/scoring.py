@@ -20,8 +20,8 @@ def compute(q: Questionnaire, answers: dict[str, Any]) -> ScoreResult:
     for code, value in answers.items():
         weight = q.score(code, value)
 
-        # красный флаг — сразу фиксируем и прерываем
-        if code in q.red_flags and value is True:
+        # ИСПРАВЛЕНИЕ: проверяем строку "yes" или булево True
+        if code in q.red_flags and (value == "yes" or value is True):
             result.red_flag_codes.append(code)
             result.level = "red_flag"
             return result

@@ -18,6 +18,7 @@ class AnswerIn(BaseModel):
 class AnswerOut(BaseModel):
     question_code: str
     weighted_score: int
+    is_red_flag_triggered: bool = False
 
 
 class ResultOut(BaseModel):

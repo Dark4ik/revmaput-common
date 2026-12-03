@@ -23,16 +23,25 @@ class Questionnaire:
     def weights_version(self) -> str:
         return self.payload["weights_version"]
 
-    def score(self, code: str, value: Any) -> int:
-        q = self.questions[code]
-        if q["type"] == "boolean":
-            return q["weights"].get("yes" if value else "no", 0)
-        if q["type"] == "single_choice":
-            for opt in q["options"]:
-                if opt["value"] == value:
-                    return int(opt["weight"])
-            raise ValueError(f"invalid option {value!r} for {code}")
-        raise ValueError(f"unsupported type {q['type']}")
+    def score(self, question_code: str, value: str) -> int:
+        q = self.questions.get(question_code)
+        if not q:
+            return 0
+
+        # Вариант 1: Вопрос с фиксированными весами (Да/Нет)
+        if "weights" in q and q["weights"]:
+            val = q["weights"].get(value, 0)
+            return int(val) if val is not None else 0
+
+        # Вариант 2: Вопрос с выбором из списка (options)
+        if "options" in q and q["options"]:
+            for option in q["options"]:
+                if option.get("value") == value:
+                    val = option.get("weight", 0)
+                    return int(val) if val is not None else 0
+
+        # Если у вопроса нет весов (как у красного флага) — возвращаем 0
+        return 0
 
 @lru_cache
 def get_questionnaire(name: str = "questionnaire_v1.json") -> Questionnaire:
