@@ -20,8 +20,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from ml.config import MLConfig
-from ml.metrics import estimate_cost_rub
+from ml.ml.config import MLConfig
+from ml.ml.metrics import estimate_cost_rub
 
 logger = logging.getLogger(__name__)
 

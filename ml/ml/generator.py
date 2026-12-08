@@ -18,15 +18,15 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from ml.config import MLConfig
-from ml.gigachat_client import GigaChatClient, GigaChatError, extract_json_object
-from ml.guardrails import (
+from ml.ml.config import MLConfig
+from ml.ml.gigachat_client import GigaChatClient, GigaChatError, extract_json_object
+from ml.ml.guardrails import (
     GuardrailReport,
     _check_common_safety,
     validate_diary_explanation,
     validate_explanation,
 )
-from ml.metrics import BudgetTracker, UsageRecord, get_default_tracker
+from ml.ml.metrics import BudgetTracker, UsageRecord, get_default_tracker
 
 logger = logging.getLogger(__name__)
 

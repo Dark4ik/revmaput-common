@@ -9,15 +9,15 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from ml.config import MLConfig
-from ml.generator import (
+from ml.ml.config import MLConfig
+from ml.ml.generator import (
     DiaryEntryInput,
     ScreeningInput,
     generate_diary_explanation,
     generate_explanation,
 )
-from ml.metrics import get_default_tracker
-from ml.schemas import (
+from ml.ml.metrics import get_default_tracker
+from ml.ml.schemas import (
     DiaryExplainRequest,
     DiaryExplainResponse,
     ScreeningExplainRequest,
