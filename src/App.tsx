@@ -1,24 +1,22 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import {
-  BookOpen,
-  ChevronDown,
-  CircleHelp,
-  ClipboardList,
-  HeartPulse,
-  LayoutGrid,
-  NotebookPen,
-} from 'lucide-react'
-import { Button, Disclosure, DisclosurePanel } from 'react-aria-components'
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { RiArrowRightLine, RiBookOpenLine, RiFileList3Line, RiHeartPulseLine, RiHome4Line, RiQuestionLine, RiStickyNoteLine } from '@remixicon/react'
+import { Link, Route, Routes, useLocation } from 'react-router'
+import { DashboardSidebar, type DashboardNavItem } from '@/components/application/dashboard/dashboard-sidebar'
+import { Breadcrumb, BreadcrumbItem } from '@/components/base/breadcrumb/breadcrumb'
 import libraryImage from './assets/library.webp'
-import { Diary, type DiaryEntries, type DiaryEntry } from './diary/Diary'
-import { emptyScreeningDraft, Screening } from './screening/Screening'
+import { PortalButton, PortalLink } from './PortalUi'
+import type { DiaryEntries, DiaryEntry } from './diary/Diary'
+import { emptyScreeningDraft } from './screening/draft'
+
+const Overview = lazy(() => import('./Overview').then(module => ({ default: module.Overview })))
+const Screening = lazy(() => import('./screening/Screening').then(module => ({ default: module.Screening })))
+const Diary = lazy(() => import('./diary/Diary').then(module => ({ default: module.Diary })))
 
 const pages = {
   '/': 'Обзор',
   '/screening': 'Скрининговая анкета',
   '/screening/finish': 'Завершение анкеты',
-  '/account': 'Личный кабинет',
+  '/account': 'Дневник симптомов',
   '/library': 'Библиотека знаний',
   '/doctor-guide': 'К какому врачу и с чем идти',
   '/privacy': 'Политика конфиденциальности',
@@ -26,161 +24,102 @@ const pages = {
 } as const
 
 const navigation = [
-  { to: '/', label: 'Обзор', icon: LayoutGrid },
-  { to: '/screening', label: 'Анкета', icon: ClipboardList },
-  { to: '/account', label: 'Кабинет', icon: NotebookPen },
-  { to: '/library', label: 'Библиотека', icon: BookOpen },
-] as const
+  { key: '/', label: 'Обзор', icon: RiHome4Line, href: '/' },
+  { key: '/screening', label: 'Анкета', icon: RiFileList3Line, href: '/screening' },
+  { key: '/account', label: 'Дневник', icon: RiStickyNoteLine, href: '/account' },
+  { key: '/library', label: 'Библиотека', icon: RiBookOpenLine, href: '/library' },
+] as const satisfies readonly DashboardNavItem[]
 
 const disclaimer = 'Сервис носит информационный характер. Он не ставит диагноз и не заменяет консультацию врача.'
 
-function Header() {
+function Brand() {
   return (
-    <header className="topbar">
-      <Link className="brand" to="/">
-        <span className="brand-mark"><HeartPulse size={19} aria-hidden="true" /></span>
-        РевмаПуть
-      </Link>
-      <Link className="help-link" to="/#how">
-        <CircleHelp size={19} aria-hidden="true" />
-        Справка
-      </Link>
+    <Link to="/" className="portal-brand">
+      <span className="portal-brand-mark"><RiHeartPulseLine aria-hidden="true" /></span>
+      РевмаПуть
+    </Link>
+  )
+}
+
+function Header() {
+  const { pathname } = useLocation()
+  const path = pathname.toLowerCase().replace(/\/+$/, '') || '/'
+  const current = path.startsWith('/screening/') ? '/screening' : path
+  const label = pages[current as keyof typeof pages] ?? 'Страница не найдена'
+
+  return (
+    <header className="workspace-header">
+      <div className="mobile-brand"><Brand /></div>
+      <Breadcrumb aria-label="Хлебные крошки" className="workspace-breadcrumb">
+        <BreadcrumbItem href="/" icon={RiHome4Line}>Портал</BreadcrumbItem>
+        {current === '/doctor-guide' && <BreadcrumbItem href="/library">Библиотека</BreadcrumbItem>}
+        <BreadcrumbItem current>{label}</BreadcrumbItem>
+      </Breadcrumb>
+      <PortalButton to="/#how" variant="secondary" leadingIcon={RiQuestionLine}>Справка</PortalButton>
     </header>
   )
 }
 
 function Navigation() {
+  const { pathname } = useLocation()
+  const current = pathname.toLowerCase().replace(/\/+$/, '') || '/'
+  const section = current.startsWith('/screening/') ? '/screening' : current === '/doctor-guide' ? '/library' : current
+  const currentKind = current === section ? 'page' : 'location'
   return (
-    <nav className="app-navigation" aria-label="Разделы сервиса">
-      <ul>
-        {navigation.map(({ to, label, icon: Icon }) => (
-          <li key={to}>
-            <NavLink to={to} end={to !== '/screening'}>
-              <Icon size={21} strokeWidth={1.7} aria-hidden="true" />
-              {label}
-            </NavLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
-}
-
-function Guide() {
-  const { hash, key } = useLocation()
-  const [isExpanded, setExpanded] = useState(true)
-
-  useEffect(() => {
-    if (hash === '#how') setExpanded(true)
-  }, [hash, key])
-
-  return (
-    <aside className="surface support" aria-label="Справка">
-      <Disclosure isExpanded={isExpanded} onExpandedChange={setExpanded}>
-        <h2 id="how" tabIndex={-1}>
-          <Button slot="trigger" className="guide-trigger">
-            Как это работает
-            <ChevronDown size={19} aria-hidden="true" />
-          </Button>
-        </h2>
-        <DisclosurePanel className="guide-panel">
-          <ol>
-            <li>Ответить на вопросы анкеты.</li>
-            <li>Увидеть уровень настороженности.</li>
-            <li>Сохранить результат для обсуждения с врачом.</li>
-          </ol>
-        </DisclosurePanel>
-      </Disclosure>
-      <section className="medical-review" aria-labelledby="council-title">
-        <h2 id="council-title">Медицинский совет</h2>
-        <p>Курирующий врач проверяет вопросы и статьи перед публикацией.</p>
-      </section>
-      <Disclosure className="service-info">
-        <h2>
-          <Button slot="trigger" className="guide-trigger">
-            О сервисе
-            <ChevronDown size={19} aria-hidden="true" />
-          </Button>
-        </h2>
-        <DisclosurePanel>
-          <div className="service-info-content">
-            <p>{disclaimer}</p>
-            <nav aria-label="Правовая информация">
-              <Link className="text-link" to="/privacy">{pages['/privacy']}</Link>
-              <Link className="text-link" to="/terms">{pages['/terms']}</Link>
-            </nav>
-          </div>
-        </DisclosurePanel>
-      </Disclosure>
-    </aside>
-  )
-}
-
-function Home() {
-  return (
-    <div className="content-width page">
-      <h1>{pages['/']}</h1>
-      <div className="overview">
-        <div className="overview-main">
-          <section className="surface action-list" aria-label="Основные действия">
-            <article className="action-row">
-              <div className="action-description">
-                <span className="section-mark"><ClipboardList size={24} strokeWidth={1.7} aria-hidden="true" /></span>
-                <div>
-                  <h2>Анкета симптомов</h2>
-                  <p>Если вас беспокоят симптомы.</p>
-                </div>
-              </div>
-              <Link className="action-link primary" to="/screening">Открыть анкету</Link>
-            </article>
-            <article className="action-row">
-              <div className="action-description">
-                <span className="section-mark mark-neutral"><NotebookPen size={24} strokeWidth={1.7} aria-hidden="true" /></span>
-                <div>
-                  <h2>Личный кабинет</h2>
-                  <p>Дневник для тех, кому уже поставили диагноз.</p>
-                </div>
-              </div>
-              <Link className="action-link" to="/account">Открыть кабинет</Link>
-            </article>
-          </section>
-          <section className="surface library-preview" aria-labelledby="library-preview-title">
-            <div>
-              <h2 id="library-preview-title">Библиотека знаний</h2>
-              <p>Темы по ревматологии. Статьи готовятся.</p>
-              <Link className="text-link" to="/library">Открыть библиотеку</Link>
-            </div>
-            <img src={libraryImage} alt="" width="420" height="315" />
-          </section>
-        </div>
-        <Guide />
+    <>
+      <div className="workspace-sidebar">
+        <DashboardSidebar brand={<Brand />} items={navigation} selected={section} current={currentKind} />
       </div>
-    </div>
+      <nav className="mobile-navigation" aria-label="Разделы сервиса">
+        {navigation.map(({ href, label, icon }) => (
+          <PortalButton
+            key={href}
+            to={href}
+            variant="ghost"
+            className="mobile-nav-link"
+            leadingIcon={icon}
+            aria-current={section === href ? currentKind : undefined}
+          >{label}</PortalButton>
+        ))}
+      </nav>
+    </>
   )
 }
 
 function SectionFrame({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="content-width page">
-      <h1>{title}</h1>
-      <div className="surface section-content">{children}</div>
+    <div className="portal-page reading-page">
+      <header className="page-heading"><h1>{title}</h1></header>
+      <div className="portal-panel reading-panel">{children}</div>
     </div>
   )
 }
 
 function Library() {
   return (
-    <SectionFrame title={pages['/library']}>
-      <Link className="text-link" to="/doctor-guide">{pages['/doctor-guide']}</Link>
-      <h2>Запланированные темы</h2>
-      <p>Статьи появятся после медицинского рецензирования.</p>
-      <ul className="topics">
-        <li>Ревматоидный артрит</li>
-        <li>Подагра</li>
-        <li>Системная красная волчанка</li>
-        <li>Спондилоартрит</li>
-      </ul>
-    </SectionFrame>
+    <div className="portal-page">
+      <header className="page-heading"><h1>{pages['/library']}</h1></header>
+      <div className="library-grid">
+        <section className="portal-panel library-feature" aria-labelledby="library-guide-title">
+          <img src={libraryImage} alt="" width="420" height="315" />
+          <div>
+            <h2 id="library-guide-title">{pages['/doctor-guide']}</h2>
+            <p>Как выбрать специалиста и подготовиться к приёму.</p>
+            <PortalButton to="/doctor-guide" trailingIcon={RiArrowRightLine}>Открыть памятку</PortalButton>
+          </div>
+        </section>
+        <section className="portal-panel library-topics" aria-labelledby="topics-title">
+          <h2 id="topics-title">Запланированные темы</h2>
+          <p>Статьи появятся после медицинского рецензирования.</p>
+          <ul role="list">
+            <li>Ревматоидный артрит</li>
+            <li>Подагра</li>
+            <li>Системная красная волчанка</li>
+            <li>Спондилоартрит</li>
+          </ul>
+        </section>
+      </div>
+    </div>
   )
 }
 
@@ -207,12 +146,12 @@ function DoctorGuide() {
             <li>Вспомните, что усиливает или облегчает симптомы и каким обычным делам они мешают.</li>
             <li>Возьмите список лекарств и результаты уже сделанных обследований, если они у вас есть.</li>
           </ul>
-          <Link className="text-link" to="/account">Открыть дневник симптомов</Link>
+          <PortalLink to="/account">Открыть дневник симптомов</PortalLink>
         </section>
         <p>{disclaimer}</p>
         <ul className="doctor-guide-sources" aria-label="Источники">
-          <li><a className="text-link" href="https://www.nhs.uk/symptoms/joint-pain/">NHS о боли в суставах</a></li>
-          <li><a className="text-link" href="https://www.nice.org.uk/guidance/ng100/chapter/Recommendations#referral-diagnosis-and-investigations">NICE о направлении к специалисту</a></li>
+          <li><a className="article-link" href="https://www.nhs.uk/symptoms/joint-pain/">NHS о боли в суставах</a></li>
+          <li><a className="article-link" href="https://www.nice.org.uk/guidance/ng100/chapter/Recommendations#referral-diagnosis-and-investigations">NICE о направлении к специалисту</a></li>
         </ul>
       </article>
     </SectionFrame>
@@ -257,40 +196,44 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="workspace">
       <a className="skip-link" href="#main">Перейти к содержанию</a>
-      <Header />
       <Navigation />
-      <main id="main" tabIndex={-1}>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/screening/*" element={
-            <Screening title={pages['/screening']} disclaimer={disclaimer} draft={screeningDraft} onDraftChange={setScreeningDraft} />
-          } />
-          <Route path="/account" element={
-            <Diary title={pages['/account']} entries={diaryEntries} onSave={saveDiaryEntry} />
-          } />
-          <Route path="/library" element={<Library />} />
-          <Route path="/doctor-guide" element={<DoctorGuide />} />
-          <Route path="/privacy" element={
-            <SectionFrame title={pages['/privacy']}>
-              <p>В учебных формах используйте вымышленные данные. Ответы анкеты сохраняются на сервере в гостевой сессии. Записи дневника исчезают при обновлении вкладки.</p>
-              <p>Для пояснения результата сервис может передать GigaChat уровень настороженности, итоговую сумму, баллы по блокам и версию анкеты.</p>
-            </SectionFrame>
-          } />
-          <Route path="/terms" element={
-            <SectionFrame title={pages['/terms']}>
-              <p>Пользовательское соглашение будет опубликовано перед запуском сервиса.</p>
-            </SectionFrame>
-          } />
-          <Route path="*" element={
-            <SectionFrame title="Страница не найдена">
-              <Link className="text-link" to="/">Вернуться к обзору</Link>
-            </SectionFrame>
-          } />
-        </Routes>
-      </main>
-      <RouteEffects />
+      <div className="workspace-content">
+        <Header />
+        <main id="main" tabIndex={-1}>
+          <Suspense fallback={<p className="portal-page" role="status">Загружаем раздел…</p>}>
+            <Routes>
+              <Route path="/" element={<Overview draft={screeningDraft} entries={diaryEntries} disclaimer={disclaimer} />} />
+              <Route path="/screening/*" element={
+                <Screening title={pages['/screening']} disclaimer={disclaimer} draft={screeningDraft} onDraftChange={setScreeningDraft} />
+              } />
+              <Route path="/account" element={
+                <Diary title={pages['/account']} entries={diaryEntries} onSave={saveDiaryEntry} />
+              } />
+              <Route path="/library" element={<Library />} />
+              <Route path="/doctor-guide" element={<DoctorGuide />} />
+              <Route path="/privacy" element={
+                <SectionFrame title={pages['/privacy']}>
+                  <p>В учебных формах используйте вымышленные данные. Ответы анкеты сохраняются на сервере в гостевой сессии. Записи дневника исчезают при обновлении вкладки.</p>
+                  <p>Для пояснения результата сервис может передать GigaChat уровень настороженности, итоговую сумму, баллы по блокам и версию анкеты.</p>
+                </SectionFrame>
+              } />
+              <Route path="/terms" element={
+                <SectionFrame title={pages['/terms']}>
+                  <p>Пользовательское соглашение будет опубликовано перед запуском сервиса.</p>
+                </SectionFrame>
+              } />
+              <Route path="*" element={
+                <SectionFrame title="Страница не найдена">
+                  <PortalLink to="/">Вернуться к обзору</PortalLink>
+                </SectionFrame>
+              } />
+            </Routes>
+            <RouteEffects />
+          </Suspense>
+        </main>
+      </div>
     </div>
   )
 }

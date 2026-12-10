@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Info } from 'lucide-react'
-import './diary.css'
+import { RiCalendarLine, RiFileList3Line, RiPencilLine, RiSave3Line } from '@remixicon/react'
+import { Accordion, AccordionItem } from '@/components/base/accordion/accordion'
+import { Button } from '@/components/base/buttons/button'
+import { Checkbox } from '@/components/base/checkbox/checkbox'
+import { HintText } from '@/components/base/input/hint-text'
+import { InputBase, TextField } from '@/components/base/input/input'
+import { Label } from '@/components/base/input/label'
+import { NumberField } from '@/components/base/number-field/number-field'
+import { Textarea } from '@/components/base/textarea/textarea'
+import { PortalNotice } from '../PortalUi'
+import { localDate } from './dates'
 
 const numericFields = [
   { name: 'stiffness', label: 'Утренняя скованность (минуты)', max: 1440 },
@@ -22,13 +31,6 @@ export type DiaryEntries = Partial<Record<string, DiaryEntry>>
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' })
 
-function localDate() {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
-
 type DiaryProps = {
   title: string
   entries: DiaryEntries
@@ -44,18 +46,20 @@ function DiaryHistory({ entries, onEdit }: {
     .sort((first, second) => second.date.localeCompare(first.date))
 
   return (
-    <section className="surface diary-panel" aria-labelledby="diary-history-heading">
+    <section className="portal-panel diary-panel" aria-labelledby="diary-history-heading">
       <h2 id="diary-history-heading">История записей</h2>
       {sorted.length === 0 ? (
-        <p className="diary-empty">Здесь появятся записи после сохранения.</p>
+        <div className="diary-empty">
+          <RiFileList3Line aria-hidden="true" />
+          <p>Пока нет записей</p>
+          <p>Добавьте первую запись, чтобы увидеть её здесь.</p>
+        </div>
       ) : (
-        <ul className="diary-history" role="list">
+        <Accordion className="diary-history" variant="divided" allowsMultipleExpanded>
           {sorted.map(entry => {
             const formattedDate = dateFormat.format(new Date(`${entry.date}T00:00:00Z`))
             return (
-              <li key={entry.date}>
-                <details>
-                  <summary><time dateTime={entry.date}>{formattedDate}</time></summary>
+              <AccordionItem key={entry.date} id={entry.date} title={<time dateTime={entry.date}>{formattedDate}</time>} icon={RiCalendarLine}>
                   <dl className="diary-entry">
                     {numericFields.map(({ name, label }) => {
                       const value = entry[name]
@@ -75,14 +79,13 @@ function DiaryHistory({ entries, onEdit }: {
                       <p>{entry.notes}</p>
                     </div>
                   )}
-                  <button className="action-link" type="button" onClick={() => onEdit(entry)}>
+                  <Button variant="secondary" leadingIcon={RiPencilLine} onClick={() => onEdit(entry)}>
                     Изменить запись
-                  </button>
-                </details>
-              </li>
+                  </Button>
+              </AccordionItem>
             )
           })}
-        </ul>
+        </Accordion>
       )}
     </section>
   )
@@ -133,89 +136,63 @@ export function Diary({ title, entries, onSave }: DiaryProps) {
   }
 
   return (
-    <div className="content-width page">
-      <h1>{title}</h1>
-      <div className="diary-heading">
-        <h2>Дневник симптомов</h2>
-        <p className="diary-notice">
-          <Info size={19} aria-hidden="true" />
-          <span>Используйте вымышленные данные. Записи исчезнут после обновления вкладки.</span>
-        </p>
-      </div>
+    <div className="portal-page diary-page">
+      <header className="page-heading"><h1>{title}</h1></header>
       <div className="diary-layout">
-        <section className="surface diary-panel" aria-labelledby="diary-form-heading">
+        <section className="portal-panel diary-panel" aria-labelledby="diary-form-heading">
           <h2 id="diary-form-heading" tabIndex={-1} ref={formHeading}>{editing ? 'Изменить запись' : 'Новая запись'}</h2>
           <form className="diary-form" autoComplete="off" onSubmit={saveEntry}>
             <div className="diary-fields" key={editing?.date ?? 'new'}>
-              <div className="diary-field">
-                <label htmlFor="diary-date">Дата записи</label>
-                <input
-                  id="diary-date"
-                  type="date"
-                  min="0001-01-01"
-                  max="9999-12-31"
-                  required
-                  value={date}
-                  aria-describedby="diary-date-hint"
-                  onChange={event => { setDate(event.target.value); setStatus('') }}
-                />
-                <p id="diary-date-hint">Одна запись на день.</p>
+              <div className="diary-wide diary-date">
+                <TextField type="date" isRequired value={date} onChange={value => { setDate(value); setStatus('') }}>
+                  <Label>Дата записи</Label>
+                  <InputBase min="0001-01-01" max="9999-12-31" />
+                  <HintText>Одна запись на день.</HintText>
+                </TextField>
                 {conflictingEntry && (
                   <div className="diary-conflict">
                     <p>За этот день уже есть запись.</p>
-                    <button className="action-link" type="button" onClick={() => editEntry(conflictingEntry)}>Открыть запись</button>
+                    <Button variant="secondary" onClick={() => editEntry(conflictingEntry)}>Открыть запись</Button>
                   </div>
                 )}
               </div>
-              {numericFields.map(field => {
-                const id = `diary-${field.name}`
-                const defaultValue = editing?.[field.name] ?? ''
-                return (
-                  <div key={field.name} className="diary-field">
-                    <label htmlFor={id}>{field.label}</label>
-                    {'hint' in field ? (
-                      <>
-                        <select id={id} name={field.name} defaultValue={defaultValue} aria-describedby={`${id}-hint`}>
-                          <option value="">Не указано</option>
-                          {Array.from({ length: field.max + 1 }, (_, number) => (
-                            <option key={number} value={number}>{number}</option>
-                          ))}
-                        </select>
-                        <p id={`${id}-hint`}>{field.hint}</p>
-                      </>
-                    ) : (
-                      <input id={id} name={field.name} type="number" inputMode="numeric" min={0} max={field.max} step={1} defaultValue={defaultValue} />
-                    )}
-                  </div>
-                )
-              })}
-              <label className="diary-checkbox diary-wide">
-                <input name="flare" type="checkbox" defaultChecked={editing?.flare ?? false} />
-                Было обострение
-              </label>
-              <div className="diary-field diary-wide">
-                <label htmlFor="diary-notes">Заметки</label>
-                <textarea id="diary-notes" name="notes" rows={3} spellCheck={false} defaultValue={editing?.notes ?? ''} />
-              </div>
+              {numericFields.map(field => (
+                <NumberField
+                  key={field.name}
+                  label={field.label}
+                  name={field.name}
+                  defaultValue={editing?.[field.name] ?? undefined}
+                  minValue={0}
+                  maxValue={field.max}
+                  step={1}
+                  placeholder="Не указано"
+                  hint={'hint' in field ? field.hint : undefined}
+                />
+              ))}
+              <Checkbox className="diary-wide min-h-10" name="flare" defaultSelected={editing?.flare ?? false}>Было обострение</Checkbox>
+              <Textarea className="diary-wide" name="notes" label="Заметки" rows={3} defaultValue={editing?.notes ?? ''} />
             </div>
             <div className="diary-actions">
-              <button className="action-link primary" type="submit" disabled={Boolean(conflictingEntry)}>
+              <Button leadingIcon={RiSave3Line} type="submit" disabled={Boolean(conflictingEntry)}>
                 {editing ? 'Сохранить изменения' : 'Сохранить запись'}
-              </button>
+              </Button>
               {editing && (
-                <button className="action-link" type="button" onClick={() => {
+                <Button variant="secondary" onClick={() => {
                   setEditing(null)
                   setDate(localDate())
                   formHeading.current?.focus()
                 }}>
                   Отмена
-                </button>
+                </Button>
               )}
             </div>
             <div className="diary-status" role="status">{status && <p>{status}</p>}</div>
           </form>
         </section>
-        <DiaryHistory entries={entries} onEdit={editEntry} />
+        <div className="diary-side">
+          <DiaryHistory entries={entries} onEdit={editEntry} />
+          <PortalNotice title="Учебный дневник">Используйте вымышленные данные. Записи хранятся до обновления вкладки.</PortalNotice>
+        </div>
       </div>
     </div>
   )

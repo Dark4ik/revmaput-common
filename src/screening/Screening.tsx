@@ -1,26 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Check, Info } from 'lucide-react'
-import { Button, Checkbox, Form, ProgressBar, Radio, RadioGroup } from 'react-aria-components'
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
-import { completeSession, createSession, loadQuestions, saveAnswer, type Question, type ScreeningResult } from './api'
+import { RiArrowLeftLine, RiArrowRightLine, RiFileList3Line } from '@remixicon/react'
+import { Form } from 'react-aria-components'
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
+import { Button } from '@/components/base/buttons/button'
+import { Checkbox } from '@/components/base/checkbox/checkbox'
+import { ProgressBar } from '@/components/base/progress/progress'
+import { RadioCard } from '@/components/base/radio/radio-card'
+import { RadioGroup } from '@/components/base/radio/radio'
+import { PortalButton, PortalLink, PortalNotice } from '../PortalUi'
+import { completeSession, createSession, loadQuestions, saveAnswer, type Question } from './api'
+import { emptyScreeningDraft, type ScreeningDraft } from './draft'
 import { Result } from './Result'
-import './screening.css'
 
 const confirmation = 'Я понимаю, что это не медицинская услуга и не диагноз'
-
-export type ScreeningDraft = {
-  accepted: boolean
-  answers: Partial<Record<string, string>>
-  sessionToken: string | null
-  result: ScreeningResult | null
-}
-
-export const emptyScreeningDraft: ScreeningDraft = {
-  accepted: false,
-  answers: {},
-  sessionToken: null,
-  result: null,
-}
 
 type ScreeningProps = {
   title: string
@@ -31,10 +23,6 @@ type ScreeningProps = {
 
 function questionPath(index: number) {
   return index === 0 ? '/screening/question' : `/screening/question/${index + 1}`
-}
-
-function Notice({ children }: { children: string }) {
-  return <p className="screening-notice"><Info size={20} aria-hidden="true" />{children}</p>
 }
 
 export function Screening({ title, ...screenProps }: ScreeningProps) {
@@ -55,21 +43,24 @@ export function Screening({ title, ...screenProps }: ScreeningProps) {
   }, [attempt])
 
   return (
-    <div className="content-width page">
-      <h1>{title}</h1>
-      <div className="surface screening-panel">
+    <div className="portal-page reading-page">
+      <header className="page-heading"><h1>{title}</h1></header>
+      <div className="portal-panel screening-panel">
         {loadError ? (
           <>
             <p role="alert">Не удалось загрузить анкету.</p>
             <div className="screening-actions">
-              <Button className="action-link" onPress={() => {
+              <Button variant="secondary" onClick={() => {
                 setLoadError(false)
                 setAttempt(value => value + 1)
               }}>Попробовать ещё раз</Button>
             </div>
           </>
         ) : questions.length === 0 ? (
-          <p role="status">Загружаем вопросы…</p>
+          <div role="status">
+            <p>Загружаем вопросы…</p>
+            <ProgressBar className="mt-3" isIndeterminate aria-label="Загрузка вопросов" />
+          </div>
         ) : (
           <Routes>
             <Route index element={<Introduction {...screenProps} />} />
@@ -112,23 +103,27 @@ function Introduction({ disclaimer, draft, onDraftChange }: Omit<ScreeningProps,
 
   return (
     <>
-      <h2>Перед началом</h2>
-      <p className="screening-description">Это учебная анкета. Используйте вымышленные ответы. Ответы сохраняются на сервере в гостевой сессии.</p>
-      <p className="screening-description">Для пояснения результата сервис может отправить итоговые баллы в GigaChat. <Link className="text-link" to="/privacy">Как используются данные</Link></p>
-      <Notice>{disclaimer}</Notice>
+      <div className="step-header">
+        <span className="panel-icon"><RiFileList3Line aria-hidden="true" /></span>
+        <div>
+          <h2>Перед началом</h2>
+          <p>Используйте вымышленные ответы. Анкета сохранит их в гостевой сессии.</p>
+        </div>
+      </div>
+      <PortalNotice title="Об анкете">{disclaimer}</PortalNotice>
+      <p className="screening-privacy">Для пояснения результата сервис может отправить итоговые баллы в GigaChat. <PortalLink to="/privacy">Как используются данные</PortalLink></p>
       <Checkbox
-        className="screening-consent"
+        className="screening-consent mt-4"
         isSelected={draft.accepted}
         isDisabled={pending}
         onChange={accepted => onDraftChange(accepted ? { ...draft, accepted } : emptyScreeningDraft)}
         isRequired
       >
-        <span className="checkbox-mark" aria-hidden="true"><Check size={16} strokeWidth={2.5} /></span>
         {confirmation}
       </Checkbox>
       {error && <p className="screening-error" role="alert">Не удалось начать анкету. Попробуйте ещё раз.</p>}
       <div className="screening-actions">
-        <Button className="action-link primary" isDisabled={!draft.accepted || pending} onPress={start}>
+        <Button disabled={!draft.accepted || pending} onClick={start} trailingIcon={RiArrowRightLine}>
           {pending ? 'Открываем анкету…' : draft.result ? 'Открыть результат' : 'Начать анкету'}
         </Button>
       </div>
@@ -136,7 +131,7 @@ function Introduction({ disclaimer, draft, onDraftChange }: Omit<ScreeningProps,
   )
 }
 
-function QuestionStep({ disclaimer, draft, onDraftChange, questions }: Omit<ScreeningProps, 'title'> & { questions: Question[] }) {
+function QuestionStep({ draft, onDraftChange, questions }: Omit<ScreeningProps, 'title' | 'disclaimer'> & { questions: Question[] }) {
   const { step } = useParams()
   const index = step === undefined ? 0 : questions.findIndex((_, position) => step === String(position + 1))
   const token = draft.sessionToken
@@ -146,10 +141,10 @@ function QuestionStep({ disclaimer, draft, onDraftChange, questions }: Omit<Scre
   const unanswered = questions.findIndex(question => question.required && draft.answers[question.code] === undefined)
   if (unanswered >= 0 && unanswered < index) return <Navigate to={questionPath(unanswered)} replace />
 
-  return <QuestionForm key={questions[index].code} {...{ disclaimer, draft, onDraftChange, questions, index, token }} />
+  return <QuestionForm key={questions[index].code} {...{ draft, onDraftChange, questions, index, token }} />
 }
 
-function QuestionForm({ disclaimer, draft, onDraftChange, questions, index, token }: Omit<ScreeningProps, 'title'> & {
+function QuestionForm({ draft, onDraftChange, questions, index, token }: Omit<ScreeningProps, 'title' | 'disclaimer'> & {
   questions: Question[]
   index: number
   token: string
@@ -187,32 +182,21 @@ function QuestionForm({ disclaimer, draft, onDraftChange, questions, index, toke
 
   return (
     <>
-      <ProgressBar className="question-progress" aria-label="Прогресс анкеты" value={position}
-        maxValue={questions.length} valueLabel={`Вопрос ${position} из ${questions.length}`}>
-        {({ percentage, valueText }) => (
-          <>
-            <span aria-hidden="true">{valueText}</span>
-            <span className="progress-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></span>
-          </>
-        )}
-      </ProgressBar>
+      <ProgressBar className="question-progress" label="Прогресс анкеты" value={position}
+        maxValue={questions.length} valueLabel={`Вопрос ${position} из ${questions.length}`} />
       <h2 id="screening-step-heading" tabIndex={-1}>{question.text}</h2>
       <Form onSubmit={next}>
         <RadioGroup aria-labelledby="screening-step-heading" className="question-options" name={question.code}
           isRequired={question.required} isDisabled={pending} value={answer}
           onChange={value => onDraftChange({ ...draft, answers: { ...draft.answers, [question.code]: value } })}>
           {question.choices.map(({ value, label }) => (
-            <Radio className="question-option" key={value} value={value}>
-              <span className="radio-mark" aria-hidden="true" />
-              {label}
-            </Radio>
+            <RadioCard className="question-option" key={value} value={value} title={label} />
           ))}
         </RadioGroup>
-        <Notice>{disclaimer}</Notice>
         {error && <p className="screening-error" role="alert">Не удалось сохранить ответ или получить результат. Попробуйте ещё раз.</p>}
         <div className="screening-actions">
-          {!pending && <Link className="action-link" to={back}>{index === 0 ? 'К вступлению' : 'Назад'}</Link>}
-          <Button className="action-link primary" type="submit" isDisabled={pending || (question.required && answer === null)}>
+          {!pending && <PortalButton variant="secondary" to={back} leadingIcon={RiArrowLeftLine}>{index === 0 ? 'К вступлению' : 'Назад'}</PortalButton>}
+          <Button type="submit" disabled={pending || (question.required && answer === null)} trailingIcon={RiArrowRightLine}>
             {pending ? 'Сохраняем ответ…' : isLast ? 'Получить результат' : 'Далее'}
           </Button>
         </div>

@@ -1,6 +1,7 @@
-import { Info } from 'lucide-react'
+import { RiArrowRightLine, RiCheckboxCircleLine, RiErrorWarningLine, RiShieldCrossLine } from '@remixicon/react'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Chip } from '@/components/base/badges/chip'
+import { PortalButton, PortalLink, PortalNotice } from '../PortalUi'
 import { explainResult, type ScreeningResult } from './api'
 
 const levels = {
@@ -69,12 +70,16 @@ export function Result({ result, disclaimer, onRestart }: {
   const urgent = result.level === 'red_flag' || result.red_flag_codes.length > 0
   const level = urgent ? 'red_flag' : result.level
   const presentation = levels[level]
+  const LevelIcon = level === 'low' ? RiCheckboxCircleLine : urgent ? RiShieldCrossLine : RiErrorWarningLine
 
   return (
     <div className="screening-result">
       <header className={`result-banner result-banner--${level}`}>
-        <h2 id="screening-step-heading" tabIndex={-1}>{presentation.title}</h2>
-        {!urgent && <p>Всего {points(result.total_score)}</p>}
+        <LevelIcon aria-hidden="true" />
+        <div>
+          <h2 id="screening-step-heading" tabIndex={-1}>{presentation.title}</h2>
+          {!urgent && <Chip color={level === 'low' ? 'lime' : level === 'medium' ? 'yellow' : 'rose'}>Всего {points(result.total_score)}</Chip>}
+        </div>
       </header>
       <section className="result-section" aria-labelledby="result-factors">
         <h3 id="result-factors">Что повлияло</h3>
@@ -94,16 +99,13 @@ export function Result({ result, disclaimer, onRestart }: {
       <section className="result-section" aria-labelledby="result-next">
         <h3 id="result-next">Что делать дальше</h3>
         <p>{presentation.recommendation}</p>
-        {!urgent && <Link className="text-link result-guide" to="/doctor-guide">К какому врачу и с чем идти</Link>}
+        {!urgent && <PortalLink className="result-guide" to="/doctor-guide" trailingIcon={RiArrowRightLine}>К какому врачу и с чем идти</PortalLink>}
       </section>
       <Explanation result={result} />
-      <p className="screening-notice">
-        <Info size={20} aria-hidden="true" />
-        {disclaimer}
-      </p>
+      <PortalNotice title="Об анкете">{disclaimer}</PortalNotice>
       <div className="screening-actions">
-        <Link className="action-link" to="/screening" onClick={onRestart}>Начать новую анкету</Link>
-        <Link className="action-link primary" to="/">На главную</Link>
+        <PortalButton variant="secondary" to="/screening" onClick={onRestart}>Начать новую анкету</PortalButton>
+        <PortalButton to="/">На главную</PortalButton>
       </div>
     </div>
   )
