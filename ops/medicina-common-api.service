@@ -1,0 +1,22 @@
+[Unit]
+Description=Medicina screening API
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+User=medicina-api
+Group=medicina-api
+WorkingDirectory=/opt/revmaput-common/current
+EnvironmentFile=/etc/medicina-api.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PGSSLMODE=disable
+ExecStart=/opt/revmaput-common/current/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8383 --no-access-log
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
