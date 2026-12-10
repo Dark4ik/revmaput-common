@@ -1,0 +1,50 @@
+test_a1_yes_and_no (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_a1_yes_and_no) ... ok
+test_a2_all_four_options (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_a2_all_four_options) ... ok
+test_a3_unknown_has_zero_weight (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_a3_unknown_has_zero_weight) ... ok
+test_a4_yes_has_two_points (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_a4_yes_has_two_points) ... ok
+test_a5_yes_has_one_point (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_a5_yes_has_one_point) ... ok
+test_a6_duration_weights (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_a6_duration_weights) ... ok
+test_a7_unknown_has_zero_weight (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_a7_unknown_has_zero_weight) ... ok
+test_a8_yes_has_one_point (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_a8_yes_has_one_point) ... ok
+test_declared_max_score_discrepancy_is_detected (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_declared_max_score_discrepancy_is_detected) ... ok
+test_invalid_option_is_rejected (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_invalid_option_is_rejected) ... ok
+test_k2_case_is_incomplete_without_required_a2 (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_k2_case_is_incomplete_without_required_a2) ... ok
+test_k3_listed_joint_contributions_equal_12 (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_k3_listed_joint_contributions_equal_12) ... ok
+test_missing_required_answers_are_rejected (analyst.tests.test_questionnaire_a_g.BlockAScoringTests.test_missing_required_answers_are_rejected) ... ok
+test_all_yes_in_g_equals_three (analyst.tests.test_questionnaire_a_g.BlockGScoringTests.test_all_yes_in_g_equals_three) ... ok
+test_all_zero_weight_answers_in_g_equal_zero (analyst.tests.test_questionnaire_a_g.BlockGScoringTests.test_all_zero_weight_answers_in_g_equal_zero) ... ok
+test_declared_g_max_score_matches_option_weights (analyst.tests.test_questionnaire_a_g.BlockGScoringTests.test_declared_g_max_score_matches_option_weights) ... ok
+test_g1_and_g2_yes_no_weights (analyst.tests.test_questionnaire_a_g.BlockGScoringTests.test_g1_and_g2_yes_no_weights) ... ok
+test_g3_age_group_weights (analyst.tests.test_questionnaire_a_g.BlockGScoringTests.test_g3_age_group_weights) ... ok
+test_missing_required_g_answers_are_rejected (analyst.tests.test_questionnaire_a_g.BlockGScoringTests.test_missing_required_g_answers_are_rejected) ... ok
+test_all_a_and_g_option_weights_match_addendum_no_2 (analyst.tests.test_questionnaire_a_g.QuestionnaireJsonContractTests.test_all_a_and_g_option_weights_match_addendum_no_2) ... ok
+test_all_questions_in_a_and_g_are_required_in_current_json (analyst.tests.test_questionnaire_a_g.QuestionnaireJsonContractTests.test_all_questions_in_a_and_g_are_required_in_current_json) ... ok
+test_blocks_a_and_g_have_expected_question_codes (analyst.tests.test_questionnaire_a_g.QuestionnaireJsonContractTests.test_blocks_a_and_g_have_expected_question_codes) ... ok
+test_each_a_and_g_option_calculates_its_declared_weight (analyst.tests.test_questionnaire_a_g.QuestionnaireJsonContractTests.test_each_a_and_g_option_calculates_its_declared_weight) ... ok
+test_json_contains_all_22_questions (analyst.tests.test_questionnaire_a_g.QuestionnaireJsonContractTests.test_json_contains_all_22_questions) ... ok
+test_question_texts_preserve_the_source_table_meaning (analyst.tests.test_questionnaire_a_g.QuestionnaireJsonContractTests.test_question_texts_preserve_the_source_table_meaning) ... ok
+test_weights_version_is_draft_v1 (analyst.tests.test_questionnaire_a_g.QuestionnaireJsonContractTests.test_weights_version_is_draft_v1) ... ok
+test_block_g_in_k2_and_k3_examples_is_three_or_one_as_stated (analyst.tests.test_questionnaire_a_g.ReferenceCaseConsistencyTests.test_block_g_in_k2_and_k3_examples_is_three_or_one_as_stated) ... ok
+test_k5_unknown_answers_contribute_zero (analyst.tests.test_questionnaire_a_g.ReferenceCaseConsistencyTests.test_k5_unknown_answers_contribute_zero) ... ok
+test_high_result_has_exact_block_scores_and_total (analyst.tests.test_result_scores.ScreeningResultScoreTests.test_high_result_has_exact_block_scores_and_total) ... ok
+test_low_medium_high_recommendations_do_not_contain_diagnosis_word (analyst.tests.test_result_scores.ScreeningResultScoreTests.test_low_medium_high_recommendations_do_not_contain_diagnosis_word) ... ok
+test_low_result_has_exact_block_scores_and_total (analyst.tests.test_result_scores.ScreeningResultScoreTests.test_low_result_has_exact_block_scores_and_total) ... ok
+test_medium_result_has_exact_block_scores_and_total (analyst.tests.test_result_scores.ScreeningResultScoreTests.test_medium_result_has_exact_block_scores_and_total) ... ok
+test_red_flag_continuation_keeps_full_block_scores_and_total (analyst.tests.test_result_scores.ScreeningResultScoreTests.test_red_flag_continuation_keeps_full_block_scores_and_total)
+After A4-RF continuation, scored blocks should still be fully tallied. ... expected failure
+test_red_flag_overrides_a_high_scored_answer_set (analyst.tests.test_result_scores.ScreeningResultScoreTests.test_red_flag_overrides_a_high_scored_answer_set) ... ok
+test_total_score_equals_sum_of_block_scores (analyst.tests.test_result_scores.ScreeningResultScoreTests.test_total_score_equals_sum_of_block_scores) ... ok
+test_rejects_negative_block_score (analyst.tests.test_scoring_reference.TestBlockAggregation.test_rejects_negative_block_score) ... ok
+test_requires_all_scored_blocks (analyst.tests.test_scoring_reference.TestBlockAggregation.test_requires_all_scored_blocks) ... ok
+test_sums_only_blocks_a_b_g (analyst.tests.test_scoring_reference.TestBlockAggregation.test_sums_only_blocks_a_b_g) ... ok
+test_high_level_case (analyst.tests.test_scoring_reference.TestScreeningLevels.test_high_level_case) ... ok
+test_low_level_case (analyst.tests.test_scoring_reference.TestScreeningLevels.test_low_level_case) ... ok
+test_medium_level_case (analyst.tests.test_scoring_reference.TestScreeningLevels.test_medium_level_case) ... ok
+test_red_flag_overrides_high_total (analyst.tests.test_scoring_reference.TestScreeningLevels.test_red_flag_overrides_high_total) ... ok
+test_red_flag_overrides_low_total (analyst.tests.test_scoring_reference.TestScreeningLevels.test_red_flag_overrides_low_total) ... ok
+test_boundary_values (analyst.tests.test_scoring_reference.TestThresholdBoundaries.test_boundary_values) ... ok
+
+----------------------------------------------------------------------
+Ran 44 tests in 0.005s
+
+OK (expected failures=1)
