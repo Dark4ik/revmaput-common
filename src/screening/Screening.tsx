@@ -114,6 +114,7 @@ function Introduction({ disclaimer, draft, onDraftChange }: Omit<ScreeningProps,
     <>
       <h2>Перед началом</h2>
       <p className="screening-description">Это учебная анкета. Используйте вымышленные ответы. Ответы сохраняются на сервере в гостевой сессии.</p>
+      <p className="screening-description">Для пояснения результата сервис может отправить итоговые баллы в GigaChat. <Link className="text-link" to="/privacy">Как используются данные</Link></p>
       <Notice>{disclaimer}</Notice>
       <Checkbox
         className="screening-consent"

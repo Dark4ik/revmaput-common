@@ -146,6 +146,7 @@
 .result-banner--high, .result-banner--red_flag { color: #8d2935; background: #fcebef; }
 .result-section h3 { margin: 0 0 .45rem; font-size: 1.09rem; }
 .result-section p { color: var(--muted); }
+.result-guide { display: inline-block; margin-top: .5rem; }
 .result-scores { margin: 0; }
 .result-scores > div { display: flex; justify-content: space-between; gap: .75rem; padding: .55rem 0; border-top: 1px solid var(--line); }
 .result-scores dd { margin: 0; flex-shrink: 0; font-weight: 800; }

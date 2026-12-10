@@ -12,6 +12,7 @@ export type ScreeningResult = {
   total_score: number
   block_scores: Record<string, number>
   red_flag_codes: string[]
+  weights_version: string
 }
 
 type Questionnaire = {
@@ -54,4 +55,22 @@ export function saveAnswer(token: string, questionCode: string, value: string) {
 
 export function completeSession(token: string) {
   return request<ScreeningResult>(`/sessions/${encodeURIComponent(token)}/complete`, { method: 'POST' })
+}
+
+export async function explainResult(result: ScreeningResult, signal: AbortSignal): Promise<string> {
+  const { level, total_score, block_scores, red_flag_codes, weights_version } = result
+  const response = await fetch('/api/v1/ml/explain', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ level, total_score, block_scores, red_flag_codes, weights_version }),
+    signal,
+    cache: 'no-store',
+  })
+  if (!response.ok) throw new Error(`Explanation API returned ${response.status}`)
+
+  const { summary_human } = await response.json()
+  if (typeof summary_human !== 'string' || !summary_human.trim()) {
+    throw new Error('Explanation API returned no summary')
+  }
+  return summary_human
 }

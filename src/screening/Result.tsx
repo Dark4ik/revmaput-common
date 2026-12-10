@@ -1,6 +1,7 @@
 import { Info } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import type { ScreeningResult } from './api'
+import { explainResult, type ScreeningResult } from './api'
 
 const levels = {
   low: {
@@ -34,6 +35,32 @@ function points(value: number) {
   return `${value} ${pointLabels[plurals.select(value)]}`
 }
 
+function Explanation({ result }: { result: ScreeningResult }) {
+  const [message, setMessage] = useState<{ result: ScreeningResult; text: string }>()
+
+  useEffect(() => {
+    const controller = new AbortController()
+    explainResult(result, controller.signal).then(
+      text => {
+        if (!controller.signal.aborted) setMessage({ result, text })
+      },
+      () => {
+        if (!controller.signal.aborted) {
+          setMessage({ result, text: 'Не удалось загрузить пояснение. Следующие шаги указаны выше.' })
+        }
+      },
+    )
+    return () => controller.abort()
+  }, [result])
+
+  return (
+    <section className="result-section" aria-labelledby="result-explanation">
+      <h3 id="result-explanation">Пояснение результата</h3>
+      <p role="status">{message?.result === result ? message.text : 'Загружаем пояснение…'}</p>
+    </section>
+  )
+}
+
 export function Result({ result, disclaimer, onRestart }: {
   result: ScreeningResult
   disclaimer: string
@@ -52,7 +79,7 @@ export function Result({ result, disclaimer, onRestart }: {
       <section className="result-section" aria-labelledby="result-factors">
         <h3 id="result-factors">Что повлияло</h3>
         {urgent ? (
-          <p>Один из ответов указал на симптомы, которые требуют срочной оценки. Анкета завершилась досрочно.</p>
+          <p>Один из ответов указал на симптом, который нужно срочно оценить очно.</p>
         ) : (
           <dl className="result-scores">
             {blocks.filter(block => Object.hasOwn(result.block_scores, block.code)).map(block => (
@@ -67,7 +94,9 @@ export function Result({ result, disclaimer, onRestart }: {
       <section className="result-section" aria-labelledby="result-next">
         <h3 id="result-next">Что делать дальше</h3>
         <p>{presentation.recommendation}</p>
+        {!urgent && <Link className="text-link result-guide" to="/doctor-guide">К какому врачу и с чем идти</Link>}
       </section>
+      <Explanation result={result} />
       <p className="screening-notice">
         <Info size={20} aria-hidden="true" />
         {disclaimer}

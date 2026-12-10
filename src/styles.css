@@ -237,6 +237,14 @@ h2 {
 
 .section-content { max-width: 50rem; padding: 1.15rem; }
 .section-content > p { max-width: 62ch; }
+.doctor-guide { display: grid; gap: 1.15rem; }
+.doctor-guide section + section { padding-top: 1.15rem; border-top: 1px solid var(--line); }
+.doctor-guide h2 { margin: 0 0 .45rem; font-size: 1.2rem; }
+.doctor-guide p, .doctor-guide ul { max-width: 65ch; }
+.doctor-guide ul { margin: 0; padding-inline-start: 1.2rem; color: var(--muted); }
+.doctor-guide li + li { margin-top: .35rem; }
+.doctor-guide .text-link { display: inline-block; }
+.doctor-guide-sources { font-size: .9rem; }
 .topics { display: grid; margin-top: .85rem; padding: 0; list-style: none; }
 .topics li { padding-block: .7rem; border-top: 1px solid var(--line); }
 

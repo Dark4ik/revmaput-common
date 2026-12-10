@@ -20,6 +20,7 @@ const pages = {
   '/screening/finish': 'Завершение анкеты',
   '/account': 'Личный кабинет',
   '/library': 'Библиотека знаний',
+  '/doctor-guide': 'К какому врачу и с чем идти',
   '/privacy': 'Политика конфиденциальности',
   '/terms': 'Пользовательское соглашение',
 } as const
@@ -170,6 +171,7 @@ function SectionFrame({ title, children }: { title: string; children: ReactNode 
 function Library() {
   return (
     <SectionFrame title={pages['/library']}>
+      <Link className="text-link" to="/doctor-guide">{pages['/doctor-guide']}</Link>
       <h2>Запланированные темы</h2>
       <p>Статьи появятся после медицинского рецензирования.</p>
       <ul className="topics">
@@ -178,6 +180,41 @@ function Library() {
         <li>Системная красная волчанка</li>
         <li>Спондилоартрит</li>
       </ul>
+    </SectionFrame>
+  )
+}
+
+function DoctorGuide() {
+  return (
+    <SectionFrame title={pages['/doctor-guide']}>
+      <article className="doctor-guide">
+        <section>
+          <h2>Когда нужна срочная помощь</h2>
+          <p>Если сустав внезапно опух, стал горячим и болит, обратитесь за срочной медицинской помощью. Особенно важно сделать это, если поднялась температура, появился озноб или стало плохо.</p>
+        </section>
+        <section>
+          <h2>Когда начать с терапевта</h2>
+          <p>Если боль в суставах сохраняется, возвращается или мешает обычным делам, запишитесь к терапевту. На приёме врач осмотрит суставы и решит, нужна ли консультация другого специалиста.</p>
+        </section>
+        <section>
+          <h2>Когда нужен ревматолог</h2>
+          <p>Если врач подозревает, что суставы долго остаются воспалёнными, он может направить вас к ревматологу. Сообщите, если припухлость долго держится, затронуты несколько суставов или скованность заметнее по утрам.</p>
+        </section>
+        <section>
+          <h2>Что подготовить к приёму</h2>
+          <ul>
+            <li>Запишите, когда появились симптомы, какие суставы беспокоят и сколько длится скованность после сна.</li>
+            <li>Вспомните, что усиливает или облегчает симптомы и каким обычным делам они мешают.</li>
+            <li>Возьмите список лекарств и результаты уже сделанных обследований, если они у вас есть.</li>
+          </ul>
+          <Link className="text-link" to="/account">Открыть дневник симптомов</Link>
+        </section>
+        <p>{disclaimer}</p>
+        <ul className="doctor-guide-sources" aria-label="Источники">
+          <li><a className="text-link" href="https://www.nhs.uk/symptoms/joint-pain/">NHS о боли в суставах</a></li>
+          <li><a className="text-link" href="https://www.nice.org.uk/guidance/ng100/chapter/Recommendations#referral-diagnosis-and-investigations">NICE о направлении к специалисту</a></li>
+        </ul>
+      </article>
     </SectionFrame>
   )
 }
@@ -234,9 +271,11 @@ export function App() {
             <Diary title={pages['/account']} entries={diaryEntries} onSave={saveDiaryEntry} />
           } />
           <Route path="/library" element={<Library />} />
+          <Route path="/doctor-guide" element={<DoctorGuide />} />
           <Route path="/privacy" element={
             <SectionFrame title={pages['/privacy']}>
               <p>В учебных формах используйте вымышленные данные. Ответы анкеты сохраняются на сервере в гостевой сессии. Записи дневника исчезают при обновлении вкладки.</p>
+              <p>Для пояснения результата сервис может передать GigaChat уровень настороженности, итоговую сумму, баллы по блокам и версию анкеты.</p>
             </SectionFrame>
           } />
           <Route path="/terms" element={
