@@ -1,17 +1,17 @@
-name: Build and deploy Medicina
+name: Medicina frontend CI/CD
 
 on:
   pull_request:
-    branches: [main]
+    branches: [frontend]
   push:
-    branches: [main]
+    branches: [frontend]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: medicina-${{ github.ref }}
+  group: medicina-frontend-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -37,36 +37,33 @@ jobs:
         run: npm run build
 
       - name: Publish to the server
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/frontend'
         shell: bash
         env:
           MEDICINA_SSH_HOST: ${{ secrets.MEDICINA_SSH_HOST }}
-          MEDICINA_SSH_KEY: ${{ secrets.MEDICINA_SSH_KEY }}
+          MEDICINA_SSH_KEY: ${{ secrets.MEDICINA_FRONTEND_SSH_KEY }}
           MEDICINA_SSH_KNOWN_HOSTS: ${{ secrets.MEDICINA_SSH_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/frontend" --jq .object.sha)" != "$GITHUB_SHA" ]]; then
+            echo 'A newer frontend commit is available. Skipping this deployment.'
+            exit 0
+          fi
           : "${MEDICINA_SSH_HOST:?}" "${MEDICINA_SSH_KEY:?}" "${MEDICINA_SSH_KNOWN_HOSTS:?}"
-          install -d -m 700 "$HOME/.ssh"
+          ssh_dir=$(mktemp -d "$RUNNER_TEMP/medicina-frontend.XXXXXX")
+          trap 'rm -rf -- "$ssh_dir"' EXIT
           umask 077
-          printf '%s\n' "$MEDICINA_SSH_KEY" > "$HOME/.ssh/medicina"
-          printf '%s\n' "$MEDICINA_SSH_KNOWN_HOSTS" > "$HOME/.ssh/medicina_known_hosts"
-          trap 'rm -f "$HOME/.ssh/medicina" "$HOME/.ssh/medicina_known_hosts"' EXIT
+          printf '%s\n' "$MEDICINA_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$MEDICINA_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
           tar -C dist -czf "$RUNNER_TEMP/medicina.tar.gz" .
-          ssh -i "$HOME/.ssh/medicina" \
+          ssh -i "$ssh_dir/key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o "UserKnownHostsFile=$HOME/.ssh/medicina_known_hosts" -o ConnectTimeout=15 \
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o ConnectTimeout=15 \
             "medicina-deploy@$MEDICINA_SSH_HOST" deploy < "$RUNNER_TEMP/medicina.tar.gz"
 
-      - name: Check the deployed site
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          MEDICINA_SSH_HOST: ${{ secrets.MEDICINA_SSH_HOST }}
-        run: |
-          set -euo pipefail
-          for path in / /screening; do
-            curl --fail --silent --show-error --location --retry 3 --max-time 15 \
-              --resolve "medicina.storozhq.ru:80:$MEDICINA_SSH_HOST" \
-              --resolve "medicina.storozhq.ru:443:$MEDICINA_SSH_HOST" \
-              "http://medicina.storozhq.ru$path" | grep -F '<title>РевмаПуть</title>'
+          for path in / /screening /doctor-guide; do
+            curl --fail --silent --show-error --retry 3 --max-time 15 \
+              "https://medicina.storozhq.ru$path" -o "$ssh_dir/index.html"
+            cmp dist/index.html "$ssh_dir/index.html"
           done
