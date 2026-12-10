@@ -15,6 +15,7 @@ from app.engine.scoring import compute
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 QUESTIONNAIRE_PATH = REPO_ROOT / "app" / "data" / "questionnaire_v1.json"
+RECOMMENDATIONS_QUESTIONNAIRE_PATH = REPO_ROOT / "app" / "data" / "questionnaire_v2.json"
 RECOMMENDATIONS_PATH = Path(__file__).resolve().parents[1] / "sprint-3" / "result-recommendations.json"
 
 
@@ -160,7 +161,7 @@ class ScreeningResultScoreTests(unittest.TestCase):
             RECOMMENDATIONS_PATH.read_text(encoding="utf-8")
         )
         backend_payload = json.loads(
-            QUESTIONNAIRE_PATH.read_text(encoding="utf-8")
+            RECOMMENDATIONS_QUESTIONNAIRE_PATH.read_text(encoding="utf-8")
         )
         backend_texts = backend_payload["result_texts"]
         self.assertEqual(set(recommendations), {"low", "medium", "high"})
