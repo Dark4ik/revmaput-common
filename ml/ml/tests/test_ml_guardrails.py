@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from ml.generator import DIARY_PROMPT_PATH, SYSTEM_PROMPT_PATH
-from ml.guardrails import validate_diary_explanation, validate_explanation
+from ml.ml.generator import DIARY_PROMPT_PATH, SYSTEM_PROMPT_PATH
+from ml.ml.guardrails import validate_diary_explanation, validate_explanation
 
 
 class TestPromptContracts(unittest.TestCase):

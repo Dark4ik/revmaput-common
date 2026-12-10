@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from ml.ml.router import router as ml_router
 
 app = FastAPI(title="Rheuma Screening MVP", version="0.1.0")
-app.include_router(ml_router, prefix="/api/v1/ml", tags=["ML"])
+app.include_router(ml_router)
 app.include_router(health.router)
 app.include_router(screening.router)
 

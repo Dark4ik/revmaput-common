@@ -4,19 +4,20 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, NonNegativeInt
 
 
 ScreeningLevel = Literal["low", "medium", "high", "red_flag"]
+ScoringBlock = Literal["A", "B", "G", "А", "Б", "Г"]
+RedFlagCode = Literal["В1", "В2", "В3", "В4"]
 
 
 class ScreeningExplainRequest(BaseModel):
     level: ScreeningLevel
-    total_score: int = Field(ge=0)
-    block_scores: dict[str, int] = Field(default_factory=dict)
-    red_flag_codes: list[str] = Field(default_factory=list)
-    weights_version: str = "draft-v1"
-    key_factors: list[str] | None = None
+    total_score: NonNegativeInt
+    block_scores: dict[ScoringBlock, NonNegativeInt] = Field(default_factory=dict)
+    red_flag_codes: list[RedFlagCode] = Field(default_factory=list, max_length=4)
+    weights_version: str = Field(default="draft-v1", pattern=r"^[a-zA-Z0-9._-]{1,48}$")
 
 
 class ScreeningExplainResponse(BaseModel):

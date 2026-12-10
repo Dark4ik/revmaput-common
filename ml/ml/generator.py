@@ -15,6 +15,7 @@ import logging
 import re
 import time
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,7 @@ from ml.ml.metrics import BudgetTracker, UsageRecord, get_default_tracker
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "v1.0"
+PROMPT_VERSION = "v1.1"
 DIARY_PROMPT_VERSION = "diary-v1.0"
 
 DEFAULT_DISCLAIMER = (
@@ -47,6 +48,11 @@ DIARY_DISCLAIMER = (
 
 SYSTEM_PROMPT_PATH = Path(__file__).parent / "prompts" / "system_prompt.md"
 DIARY_PROMPT_PATH = Path(__file__).parent / "prompts" / "diary_prompt.md"
+
+
+@lru_cache(maxsize=1)
+def _gigachat_client(config: MLConfig) -> GigaChatClient:
+    return GigaChatClient(config)
 
 
 def _load_prompt_text(path: Path) -> str:
@@ -139,7 +145,9 @@ def _format_block_breakdown(block_scores: dict[str, int]) -> str:
     labels = {
         "A": "блок А (суставной синдром)",
         "А": "блок А (суставной синдром)",
+        "B": "блок Б (системные проявления)",
         "Б": "блок Б (системные проявления)",
+        "G": "блок Г (факторы риска)",
         "Г": "блок Г (факторы риска)",
     }
     parts = [f"{labels.get(code, f'блок {code}')}: {score} б." for code, score in block_scores.items()]
@@ -153,13 +161,9 @@ def _build_safe_fallback(inp: ScreeningInput) -> dict[str, Any]:
     factors = safe_factors if safe_factors else [f"Распределение баллов: {breakdown}."]
 
     if effective_level == "red_flag":
-        flags_str = ", ".join(inp.red_flag_codes) if inp.red_flag_codes else "симптом срочности"
         return {
             "summary_human": (
-                f"В анкете отмечен признак повышенной срочности ({flags_str}). "
-                "Такие симптомы требуют первоочередной очной оценки специалиста независимо от общей суммы баллов "
-                f"(текущая сумма по заполненным блокам: {inp.total_score}). "
-                "Рекомендуется срочно обратиться за медицинской помощью в течение 24–48 часов."
+                "При таком ответе анкета завершается сразу. Итоговые баллы и обычные уровни здесь не применяются."
             ),
             "what_influenced": factors,
             "questions_for_doctor": [
@@ -168,21 +172,15 @@ def _build_safe_fallback(inp: ScreeningInput) -> dict[str, Any]:
                 "К какому профильному специалисту (ревматологу или другому врачу) нужно обратиться далее?",
                 "Какой режим нагрузки на сустав безопасен до очного осмотра и обследования?",
             ],
-            "next_steps": (
-                "Не откладывайте очный осмотр: обратитесь к врачу (терапевту, дежурному врачу или ревматологу) "
-                "в течение 24–48 часов. При резком усилении боли, нарастании отёка или высокой температуре "
-                "обратитесь за неотложной медицинской помощью."
-            ),
+            "next_steps": "Обратитесь за срочной медицинской помощью.",
             "disclaimer": DEFAULT_DISCLAIMER,
         }
 
     if effective_level == "high":
         return {
             "summary_human": (
-                f"По итогам анкеты определён высокий уровень настороженности (итоговая сумма: {inp.total_score} б.; "
-                f"{breakdown}). Сочетание отмеченных жалоб и факторов риска служит веским поводом "
-                "для приоритетной очной консультации специалиста. Анкета не определяет причину симптомов, "
-                "но помогает подготовиться к приёму."
+                "Сочетание баллов за симптомы и факторы риска достигло верхнего диапазона анкеты. "
+                "На очном приёме врач сможет разобраться, с чем связаны симптомы."
             ),
             "what_influenced": factors,
             "questions_for_doctor": [
@@ -193,9 +191,7 @@ def _build_safe_fallback(inp: ScreeningInput) -> dict[str, Any]:
                 "Какие безопасные немедикаментозные меры (режим нагрузки, отдых) подойдут до уточнения картины?",
             ],
             "next_steps": (
-                "Рекомендуется запланировать очный визит к ревматологу или терапевту в ближайшее время "
-                "(желательно в течение 1–2 недель). Возьмите с собой распечатку результата анкеты и список "
-                "всех ранее выполненных анализов, если они есть."
+                "Запишитесь к ревматологу как можно скорее. Если записаться сложно, обратитесь к терапевту."
             ),
             "disclaimer": DEFAULT_DISCLAIMER,
         }
@@ -203,9 +199,8 @@ def _build_safe_fallback(inp: ScreeningInput) -> dict[str, Any]:
     if effective_level == "medium":
         return {
             "summary_human": (
-                f"По итогам анкеты определён средний уровень настороженности (итоговая сумма: {inp.total_score} б.; "
-                f"{breakdown}). Отмеченные симптомы заслуживают внимания и планового обсуждения со специалистом, "
-                "чтобы вовремя оценить их динамику и при необходимости пройти базовое обследование."
+                "Сумма баллов попала в средний диапазон анкеты. "
+                "На приёме пригодится информация о том, когда появились симптомы и как они менялись."
             ),
             "what_influenced": factors,
             "questions_for_doctor": [
@@ -223,9 +218,8 @@ def _build_safe_fallback(inp: ScreeningInput) -> dict[str, Any]:
 
     return {
         "summary_human": (
-            f"По итогам анкеты определён низкий уровень настороженности (итоговая сумма: {inp.total_score} б.; "
-            f"{breakdown}). По текущим ответам выраженных признаков, требующих срочной ревматологической оценки, "
-            "не отмечено, однако при сохранении или усилении дискомфорта важно обсудить жалобы с врачом."
+            "По вашим ответам сумма баллов попала в нижний диапазон анкеты. "
+            "Для врача также важно, как долго сохраняются симптомы и мешают ли они обычным делам."
         ),
         "what_influenced": factors,
         "questions_for_doctor": [
@@ -234,8 +228,7 @@ def _build_safe_fallback(inp: ScreeningInput) -> dict[str, Any]:
             "При каких новых симптомах стоит обратиться к врачу внепланово?",
         ],
         "next_steps": (
-            "Специальных срочных действий не требуется. Если дискомфорт сохранится или появятся новые симптомы "
-            "(припухлость, скованность по утрам, повышение температуры), обратитесь к терапевту в плановом порядке."
+            "Если симптомы сохраняются или усиливаются, обсудите их с терапевтом."
         ),
         "disclaimer": DEFAULT_DISCLAIMER,
     }
@@ -399,7 +392,7 @@ def generate_explanation(
             logger.warning("ML budget limit reached (%s), using safe fallback", limit_reason)
         else:
             try:
-                active_client = client or GigaChatClient(cfg)
+                active_client = client or _gigachat_client(cfg)
                 system_prompt = _load_prompt_text(SYSTEM_PROMPT_PATH)
                 effective_level = "red_flag" if inp.red_flag_codes else inp.level
                 user_payload = {
