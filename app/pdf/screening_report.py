@@ -29,34 +29,7 @@ INK = "#17273E"
 MUTED = "#41516A"
 ACCENT = "#244BB4"
 
-DISCLAIMER = (
-    "Результат скрининга носит исключительно информационный характер, "
-    "не является медицинской услугой, не устанавливает диагноз и не заменяет "
-    "очную консультацию врача."
-)
-
-NEXT_STEPS_BY_LEVEL = {
-    "red_flag": (
-        "Обратитесь к врачу (терапевту, дежурному врачу или ревматологу) "
-        "в течение 24–48 часов. При резком усилении боли, нарастании отёка "
-        "или высокой температуре обратитесь за неотложной медицинской помощью."
-    ),
-    "high": (
-        "Рекомендуется запланировать очный визит к ревматологу или терапевту "
-        "в ближайшее время (желательно в течение 1–2 недель). Возьмите с собой "
-        "этот документ и результаты ранее выполненных анализов."
-    ),
-    "medium": (
-        "Рекомендуется запланировать плановую консультацию к терапевту "
-        "(при возможности — к ревматологу). До приёма полезно несколько дней "
-        "отмечать выраженность боли и длительность утренней скованности."
-    ),
-    "low": (
-        "Специальных срочных действий не требуется. Если дискомфорт сохранится "
-        "или появятся новые симптомы (припухлость, скованность по утрам, "
-        "повышение температуры), обратитесь к терапевту в плановом порядке."
-    ),
-}
+DISCLAIMER = "Результат носит информационный характер и не заменяет консультацию врача. Сохраните файл в безопасном месте."
 
 
 def build_screening_pdf(
@@ -119,37 +92,30 @@ def build_screening_pdf(
     paragraph("Уровень настороженности", 192, 12, ink, "H2", 16)
     paragraph(label, 226, 19, ink, inset=16)
 
-    # ML: пояснение человеческим языком (если есть)
-    top = 300
-    if summary_human and summary_human.strip():
-        top = paragraph("Что это значит", top, 18, INK, "H2")
-        top = paragraph(summary_human, top + 6, 12, INK) + 18
-
-    top = paragraph("Что повлияло", top, 18, INK, "H2")
+    end = paragraph("Что повлияло", 287, 16, INK, "H2")
     if urgent:
-        end = paragraph(
-            "Один из ответов указал на симптом, который нужно срочно оценить очно. "
-            "Анкета завершена досрочно, сумма баллов не рассчитывалась.",
-            top + 6,
-        )
+        end = paragraph("Один из ответов указал на симптом, который нужно срочно оценить очно. "
+                        "Анкета завершена досрочно, сумма баллов не рассчитывалась.", end + 4)
     else:
-        end = top + 2
         for code, title in BLOCKS.items():
             if code in block_scores:
-                end = paragraph(f"{title} — {block_scores[code]}", end) + 12
-        end = paragraph(f"Сумма баллов — {total_score}", end + 4, 15, ACCENT)
-
-    # ML: вопросы к врачу (если есть)
-    if questions_for_doctor:
-        end = paragraph("Вопросы, которые стоит обсудить с врачом", end + 36, 18, INK, "H2")
-        for q in questions_for_doctor:
-            if not str(q).strip():
-                continue
-            end = paragraph(f"• {q}", end + 4, 12, INK) + 6
-        end += 24
-
-    end = paragraph("Что делать дальше", end + 36, 18, INK, "H2")
-    paragraph(next_steps or advice, end + 6)
+                end = paragraph(f"{title} — {block_scores[code]}", end + 4, 12)
+        end = paragraph(f"Сумма баллов — {total_score}", end + 6, 14, ACCENT)
+    end = paragraph("Что делать дальше", end + 18, 16, INK, "H2")
+    end = paragraph(next_steps or advice, end + 3, 12)
+    if summary_human and len(simpleSplit(summary_human, FONT, 11, inner)) <= 3:
+        end = paragraph(summary_human, end + 6, 11, MUTED)
+    if questions_for_doctor and not urgent:
+        heading = True
+        for question in questions_for_doctor:
+            line = f"• {question}"
+            needed = 16.5 * len(simpleSplit(line, FONT, 11, inner)) + (40 if heading else 0)
+            if end + needed > 661:
+                break
+            if heading:
+                end = paragraph("Вопросы к врачу", end + 14, 14, INK, "H2")
+                heading = False
+            end = paragraph(line, end + 3, 11)
 
     panel(674, 114, "#F1F5FA")
     paragraph("Об анкете", 705, 14, INK, "H2", 16)

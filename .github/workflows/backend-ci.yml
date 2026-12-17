@@ -18,6 +18,18 @@ jobs:
   test-and-deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ci
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s
+          --health-timeout 5s --health-retries 10
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +56,8 @@ jobs:
           python -m compileall -q app ml/ml
           python -m flake8 app --count --select=E9,F63,F7,F82 --show-source --statistics
           python -m unittest discover -s analyst/tests
-          python -m unittest discover -s tests
+          python -m alembic upgrade head
+          PORTAL_TEST_DB=1 python -m unittest discover -s tests
           python -m unittest discover -s ml/ml/tests
           python -c 'from app.main import app; paths = app.openapi()["paths"]; assert "/screening/sessions/{token}/result.pdf" in paths and "/screening/sessions/{token}/result" in paths and "/api/v1/ml/explain" in paths'
 

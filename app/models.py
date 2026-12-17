@@ -34,6 +34,10 @@ class User(Base):
                                           server_default=text("gen_random_uuid()"))
     email_hash: Mapped[bytes] = mapped_column(BYTEA, unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    yandex_uid: Mapped[str | None] = mapped_column(String(64), unique=True)
+    yandex_login: Mapped[str | None] = mapped_column(String(128))
+    admin_binding: Mapped[str | None] = mapped_column(String(128), unique=True)
+    last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     role: Mapped[str] = mapped_column(user_role, nullable=False, server_default="patient")
     consent_version: Mapped[str] = mapped_column(Text, nullable=False)
     consent_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -236,3 +240,16 @@ class AccessAudit(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
                                                  server_default=func.now())
     __table_args__ = (Index("ix_audit_patient_created", "patient_id", "created_at"),)
+
+class PortalSession(Base):
+    __tablename__ = "portal_sessions"
+    digest: Mapped[bytes] = mapped_column(BYTEA, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class OAuthFlow(Base):
+    __tablename__ = "oauth_flows"
+    digest: Mapped[bytes] = mapped_column(BYTEA, primary_key=True)
+    screening_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("screening_sessions.id", ondelete="CASCADE"))
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

@@ -29,7 +29,7 @@ class ExportTests(unittest.IsolatedAsyncioTestCase):
                 token = uuid.uuid4()
                 session = SimpleNamespace(status="completed", user_id=None, id=uuid.uuid4(),
                                           completed_at=datetime.now(timezone.utc), session_token=token)
-                result = SimpleNamespace(id=uuid.uuid4(), level=level, total_score=score,
+                result = SimpleNamespace(id=uuid.uuid4(), weights_version="test", level=level, total_score=score,
                                          block_scores={"A": max(0, score-1), "B": 0, "G": 1},
                                          red_flag_codes=["V1"] if level == "red_flag" else [])
                 db = Mock(execute=AsyncMock(return_value=Mock()), commit=AsyncMock())
