@@ -1,187 +1,105 @@
-from __future__ import annotations
-
+"""Single-page, tagged screening report without guest identifiers or raw answers."""
 import io
 from pathlib import Path
 
-from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.lib.units import mm
+from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.pdfdoc import PDFArray, PDFDictionary, PDFName, PDFtrue
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import (
-    Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
-)
+from reportlab.pdfgen.canvas import Canvas
 
-FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-FONT_PATH = FONT_DIR / "DejaVuSans.ttf"
-FONT_NAME = "DejaVuSans"
+FONT = "DejaVuSans"
+pdfmetrics.registerFont(TTFont(FONT, str(Path(__file__).resolve().parents[1] / "assets/fonts/DejaVuSans.ttf")))
 
-DISCLAIMER = (
-    "Результат скрининга носит исключительно информационный характер, "
-    "не является медицинской услугой, не устанавливает диагноз и не заменяет "
-    "очную консультацию врача."
-)
-
-LEVEL_LABELS = {
-    "low": "Низкая настороженность",
-    "medium": "Средняя настороженность",
-    "high": "Высокая настороженность",
-    "red_flag": "Требуется срочная консультация",
+LEVELS = {
+    "low": ("Низкая настороженность", "#11613F", "#E9F7EF",
+            "Если симптомы сохраняются или усиливаются, обсудите их с терапевтом."),
+    "medium": ("Средняя настороженность", "#774100", "#FFF4D9",
+               "Запишитесь к терапевту или ревматологу. На приёме расскажите, когда появились симптомы и как они менялись."),
+    "high": ("Высокая настороженность", "#982436", "#FFF0F1",
+             "Запишитесь к ревматологу как можно скорее. Если записаться сложно, обратитесь к терапевту."),
+    "red_flag": ("Нужна срочная медицинская оценка", "#982436", "#FFF0F1",
+                 "Обратитесь за срочной медицинской помощью."),
 }
-
-BLOCK_LABELS = {
-    "A": "Блок А — суставной синдром",
-    "А": "Блок А — суставной синдром",
-    "Б": "Блок Б — системные проявления",
-    "Г": "Блок Г — факторы риска",
-}
-
-LEVEL_COLORS = {
-    "low": colors.HexColor("#2e7d32"),
-    "medium": colors.HexColor("#f9a825"),
-    "high": colors.HexColor("#ef6c00"),
-    "red_flag": colors.HexColor("#c62828"),
-}
+BLOCKS = {"A": "Блок А · Суставной синдром", "B": "Блок Б · Системные проявления",
+          "G": "Блок Г · Факторы риска"}
+INK = "#17273E"
+MUTED = "#41516A"
+ACCENT = "#244BB4"
 
 
-def _register_font() -> str:
-    """Регистрирует DejaVuSans; если файла нет — возвращает Helvetica (без кириллицы)."""
-    if FONT_NAME in pdfmetrics.getRegisteredFontNames():
-        return FONT_NAME
-    if FONT_PATH.is_file():
-        pdfmetrics.registerFont(TTFont(FONT_NAME, str(FONT_PATH)))
-        return FONT_NAME
-    return "Helvetica"
+def build_screening_pdf(*, level: str, total_score: int, block_scores: dict[str, int],
+                        red_flag_codes: list[str], created_at: str) -> bytes:
+    output = io.BytesIO()
+    canvas = Canvas(output, pagesize=A4, pdfVersion=(1, 7), lang="ru-RU", initialFontName=FONT)
+    canvas.setTitle("Результат скрининга")
+    canvas.setAuthor("РевмаПуть")
+    width, height = A4
+    left = 44
+    inner = width - 2 * left
 
+    # Associate each marked paragraph with the page and its logical reading order.
+    doc = canvas._doc
+    page = doc.thisPageRef()
+    root = PDFDictionary({"Type": PDFName("StructTreeRoot")})
+    root_ref = doc.Reference(root)
+    doc.Catalog.StructTreeRoot = root_ref
+    doc.Catalog.MarkInfo = PDFDictionary({"Marked": PDFtrue})
+    elements = []
 
-def build_screening_pdf(
-    *,
-    session_token: str,
-    level: str,
-    total_score: int,
-    block_scores: dict[str, int],
-    red_flag_codes: list[str],
-    weights_version: str,
-    created_at: str,
-) -> bytes:
-    """Возвращает PDF-байты с результатом скрининга."""
-    font = _register_font()
-    buffer = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        leftMargin=20 * mm,
-        rightMargin=20 * mm,
-        topMargin=18 * mm,
-        bottomMargin=18 * mm,
-        title="Результат скрининга",
-        author="РевмаПуть",
-    )
+    def panel(top, size, color):
+        canvas.addLiteral("/Artifact BMC")
+        canvas.setFillColor(HexColor(color))
+        canvas.roundRect(left, height - top - size, inner, size, 10, fill=1, stroke=0)
+        canvas.addLiteral("EMC")
 
-    styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "TitleRu", parent=styles["Title"], fontName=font, fontSize=18, leading=22,
-    )
-    h2_style = ParagraphStyle(
-        "H2Ru", parent=styles["Heading2"], fontName=font, fontSize=13, leading=16,
-        spaceBefore=10, spaceAfter=6,
-    )
-    body_style = ParagraphStyle(
-        "BodyRu", parent=styles["BodyText"], fontName=font, fontSize=10.5, leading=14,
-        alignment=TA_LEFT,
-    )
-    small_style = ParagraphStyle(
-        "SmallRu", parent=body_style, fontSize=9, leading=12, textColor=colors.grey,
-    )
-    level_style = ParagraphStyle(
-        "LevelRu", parent=body_style, fontSize=15, leading=18, spaceAfter=4,
-        textColor=LEVEL_COLORS.get(level, colors.black),
-    )
+    def paragraph(text, top, size=13, color=INK, tag="P", inset=0):
+        index = len(elements)
+        elements.append(doc.Reference(PDFDictionary({
+            "Type": PDFName("StructElem"), "S": PDFName(tag), "P": root_ref, "Pg": page, "K": index,
+        })))
+        canvas.addLiteral(f"/{tag} <</MCID {index}>> BDC")
+        canvas.setFont(FONT, size)
+        canvas.setFillColor(HexColor(color))
+        for line in simpleSplit(text, FONT, size, inner - 2 * inset):
+            canvas.drawString(left + inset, height - top, line)
+            top += size * 1.5
+        canvas.addLiteral("EMC")
+        return top
 
-    story: list = []
-
-    # Заголовок
-    story.append(Paragraph("Результат скрининга", title_style))
-    story.append(Paragraph(f"РевмаПуть · сессия {session_token[:8]}…", small_style))
-    story.append(Paragraph(f"Дата формирования: {created_at}", small_style))
-    story.append(Spacer(1, 8 * mm))
-
-    # Уровень настороженности
-    story.append(Paragraph("Уровень настороженности", h2_style))
-    story.append(Paragraph(LEVEL_LABELS.get(level, level), level_style))
-
-    if level == "red_flag" and red_flag_codes:
-        flags = ", ".join(red_flag_codes)
-        story.append(Paragraph(
-            f"<b>Сработали красные флаги:</b> {flags}. "
-            "Рекомендуется обратиться к врачу в течение 24–48 часов.",
-            body_style,
-        ))
+    urgent = level == "red_flag" or bool(red_flag_codes)
+    label, ink, surface, advice = LEVELS["red_flag" if urgent else level]
+    paragraph("РевмаПуть", 56, 16, ACCENT)
+    paragraph("Результат скрининга", 104, 26, INK, "H1")
+    paragraph(f"Анкета завершена {created_at}", 132, 12, MUTED)
+    panel(160, 90, surface)
+    paragraph("Уровень настороженности", 192, 12, ink, "H2", 16)
+    paragraph(label, 226, 19, ink, inset=16)
+    paragraph("Что повлияло", 300, 18, INK, "H2")
+    if urgent:
+        end = paragraph("Один из ответов указал на симптом, который нужно срочно оценить очно. "
+                        "Анкета завершена досрочно, сумма баллов не рассчитывалась.", 334)
     else:
-        story.append(Paragraph(
-            f"Сумма баллов по блокам А, Б, Г: <b>{total_score}</b>. "
-            f"Версия весов: {weights_version}.",
-            body_style,
-        ))
-    story.append(Spacer(1, 6 * mm))
+        end = 330
+        for code, title in BLOCKS.items():
+            if code in block_scores:
+                end = paragraph(f"{title} — {block_scores[code]}", end) + 12
+        end = paragraph(f"Сумма баллов — {total_score}", end + 4, 15, ACCENT)
+    end = paragraph("Что делать дальше", end + 36, 18, INK, "H2")
+    paragraph(advice, end + 6)
+    panel(674, 114, "#F1F5FA")
+    paragraph("Об анкете", 705, 14, INK, "H2", 16)
+    paragraph("Результат носит информационный характер и не заменяет консультацию врача. "
+              "Сохраните файл в безопасном месте.", 732, 12, MUTED, inset=16)
 
-    # Разбивка «что повлияло»
-    if block_scores:
-        story.append(Paragraph("Что повлияло на результат", h2_style))
-        rows = [["Блок", "Баллы"]]
-        for code, score in block_scores.items():
-            rows.append([BLOCK_LABELS.get(code, f"Блок {code}"), str(score)])
-        if level != "red_flag":
-            rows.append(["Итого", str(total_score)])
-
-        table = Table(rows, colWidths=[120 * mm, 30 * mm])
-        table.setStyle(TableStyle([
-            ("FONTNAME", (0, 0), (-1, -1), font),
-            ("FONTSIZE", (0, 0), (-1, -1), 10),
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eeeeee")),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
-            ("ALIGN", (1, 0), (1, -1), "RIGHT"),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ]))
-        story.append(table)
-        story.append(Spacer(1, 6 * mm))
-
-    # Что дальше
-    story.append(Paragraph("Что делать дальше", h2_style))
-    if level == "red_flag":
-        next_steps = (
-            "Обратитесь к врачу (терапевту, дежурному врачу или ревматологу) "
-            "в течение 24–48 часов. При резком усилении боли, нарастании отёка "
-            "или высокой температуре обратитесь за неотложной медицинской помощью."
-        )
-    elif level == "high":
-        next_steps = (
-            "Рекомендуется запланировать очный визит к ревматологу или терапевту "
-            "в ближайшее время (желательно в течение 1–2 недель). Возьмите с собой "
-            "этот документ и результаты ранее выполненных анализов."
-        )
-    elif level == "medium":
-        next_steps = (
-            "Рекомендуется запланировать плановую консультацию к терапевту "
-            "(при возможности — к ревматологу). До приёма полезно несколько дней "
-            "отмечать выраженность боли и длительность утренней скованности."
-        )
-    else:
-        next_steps = (
-            "Специальных срочных действий не требуется. Если дискомфорт сохранится "
-            "или появятся новые симптомы (припухлость, скованность по утрам, "
-            "повышение температуры), обратитесь к терапевту в плановом порядке."
-        )
-    story.append(Paragraph(next_steps, body_style))
-    story.append(Spacer(1, 8 * mm))
-
-    # Дисклеймер
-    story.append(Paragraph("Дисклеймер", h2_style))
-    story.append(Paragraph(DISCLAIMER, small_style))
-
-    doc.build(story)
-    return buffer.getvalue()
+    root["K"] = PDFArray(elements)
+    root["ParentTree"] = PDFDictionary({"Nums": PDFArray([0, PDFArray(elements)])})
+    root["ParentTreeNextKey"] = 1
+    canvas.showPage()
+    pdf_page = doc.Pages.pages[0]
+    pdf_page.__NoDefault__ = list(pdf_page.__NoDefault__) + ["StructParents"]
+    pdf_page.StructParents = 0
+    canvas.save()
+    return output.getvalue()
