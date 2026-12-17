@@ -23,10 +23,11 @@ async def start_session(db: DB) -> SessionStartOut:
     return SessionStartOut(session_token=s.session_token, id=s.id)
 
 
-async def _get_session(db: DB, token: uuid.UUID) -> ScreeningSession:
-    s = (await db.execute(
-        select(ScreeningSession).where(ScreeningSession.session_token == token)
-    )).scalar_one_or_none()
+async def _get_session(db: DB, token: uuid.UUID, *, lock: bool = False) -> ScreeningSession:
+    query = select(ScreeningSession).where(ScreeningSession.session_token == token)
+    if lock:
+        query = query.with_for_update()
+    s = (await db.execute(query)).scalar_one_or_none()
     if s is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "session not found")
     return s
@@ -40,20 +41,21 @@ async def list_questions() -> dict[str, Any]:
 
 @router.post("/sessions/{token}/answers", response_model=AnswerOut)
 async def submit_answer(token: uuid.UUID, payload: AnswerIn, db: DB) -> AnswerOut:
-    s = await _get_session(db, token)
-    if s.status != "in_progress":
-        raise HTTPException(status.HTTP_409_CONFLICT, "session not in progress")
-
-    if payload.question_code not in q.questions:
+    s = await _get_session(db, token, lock=True)
+    question = q.questions.get(payload.question_code)
+    if question is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "unknown question_code")
 
-    try:
-        calculated_weight = q.score(payload.question_code, payload.value)
-        weight = int(calculated_weight) if calculated_weight is not None else 0
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    value = payload.value
+    if question["type"] == "boolean" and isinstance(value, bool):
+        value = "yes" if value else "no"
+    if "options" in question:
+        allowed_values = tuple(option["value"] for option in question["options"])
+    else:
+        allowed_values = ("yes", "no")
+    if not isinstance(value, str) or value not in allowed_values:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid answer value")
 
-        # idempotent upsert по (session_id, question_code)
     existing = (await db.execute(
         select(ScreeningAnswer).where(
             ScreeningAnswer.session_id == s.id,
@@ -61,14 +63,25 @@ async def submit_answer(token: uuid.UUID, payload: AnswerIn, db: DB) -> AnswerOu
         )
     )).scalar_one_or_none()
 
+    if s.status != "in_progress":
+        if s.status == "completed" and existing is not None and existing.value == value:
+            result = await _get_result(db, s)
+            return AnswerOut(
+                question_code=payload.question_code,
+                weighted_score=existing.weighted_score,
+                is_red_flag_triggered=result.level == "red_flag",
+            )
+        raise HTTPException(status.HTTP_409_CONFLICT, "session not in progress")
+
+    weight = q.score(payload.question_code, value)
     if existing:
-        existing.value = payload.value
+        existing.value = value
         existing.weighted_score = weight
     else:
         db.add(ScreeningAnswer(
             session_id=s.id,
             question_code=payload.question_code,
-            value=payload.value,
+            value=value,
             weighted_score=weight,  # Теперь здесь 100% будет число
         ))
 
@@ -77,7 +90,7 @@ async def submit_answer(token: uuid.UUID, payload: AnswerIn, db: DB) -> AnswerOu
         select(ScreeningAnswer).where(ScreeningAnswer.session_id == s.id)
     )).scalars().all()
     snapshot = {a.question_code: a.value for a in answers}
-    snapshot[payload.question_code] = payload.value
+    snapshot[payload.question_code] = value
     result = compute(q, snapshot)
 
     await _upsert_result(db, s, result)
@@ -97,25 +110,35 @@ async def submit_answer(token: uuid.UUID, payload: AnswerIn, db: DB) -> AnswerOu
 
 @router.post("/sessions/{token}/complete", response_model=ResultOut)
 async def complete_session(token: uuid.UUID, db: DB) -> ResultOut:
-    s = await _get_session(db, token)
+    s = await _get_session(db, token, lock=True)
+    if s.status == "completed":
+        return await _get_result(db, s)
+    if s.status != "in_progress":
+        raise HTTPException(status.HTTP_409_CONFLICT, "session not in progress")
     answers = (await db.execute(
         select(ScreeningAnswer).where(ScreeningAnswer.session_id == s.id)
     )).scalars().all()
-    result = compute(q, {a.question_code: a.value for a in answers})
+    snapshot = {a.question_code: a.value for a in answers}
+    if any(question.get("required") and code not in snapshot for code, question in q.questions.items()):
+        raise HTTPException(status.HTTP_409_CONFLICT, "required answers missing")
+    result = compute(q, snapshot)
     await _upsert_result(db, s, result)
     await _complete(db, s)
     await db.commit()
-    res = (await db.execute(
-        select(ScreeningResult).where(ScreeningResult.session_id == s.id)
-    )).scalar_one()
-    return ResultOut.model_validate(res)
+    return await _get_result(db, s)
 
 
 @router.get("/sessions/{token}/result", response_model=ResultOut)
 async def get_result(token: uuid.UUID, db: DB) -> ResultOut:
     s = await _get_session(db, token)
+    if s.status != "completed":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "result not ready")
+    return await _get_result(db, s)
+
+
+async def _get_result(db: DB, session: ScreeningSession) -> ResultOut:
     res = (await db.execute(
-        select(ScreeningResult).where(ScreeningResult.session_id == s.id)
+        select(ScreeningResult).where(ScreeningResult.session_id == session.id)
     )).scalar_one_or_none()
     if res is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "result not ready")

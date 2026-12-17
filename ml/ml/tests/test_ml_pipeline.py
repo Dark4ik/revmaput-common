@@ -10,16 +10,16 @@ from unittest.mock import MagicMock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from ml.config import MLConfig
-from ml.generator import (
+from ml.ml.config import MLConfig
+from ml.ml.generator import (
     DiaryEntryInput,
     ScreeningInput,
     generate_diary_explanation,
     generate_explanation,
 )
-from ml.gigachat_client import ChatResult
-from ml.metrics import BudgetTracker
-from ml.router import router as ml_router
+from ml.ml.gigachat_client import ChatResult
+from ml.ml.metrics import BudgetTracker
+from ml.ml.router import router as ml_router
 
 
 class TestEndToEndPipeline(unittest.TestCase):
@@ -35,7 +35,7 @@ class TestEndToEndPipeline(unittest.TestCase):
             self.assertGreaterEqual(len(out.questions_for_doctor), 3)
             self.assertTrue(out.disclaimer)
             if inp.level == "red_flag" or inp.red_flag_codes:
-                self.assertIn("24–48", out.next_steps)
+                self.assertIn("срочно", out.next_steps)
 
     def test_guardrail_blocks_bad_llm_output_and_falls_back(self) -> None:
         fake_client = MagicMock()
@@ -129,13 +129,13 @@ class TestEndToEndPipeline(unittest.TestCase):
                 "total_score": 1,
                 "block_scores": {"A": 1},
                 "red_flag_codes": ["В1"],
-                "key_factors": ["Острое воспаление одного сустава (В1)"],
             },
         )
         self.assertEqual(resp.status_code, 200)
         body = resp.json()
         self.assertTrue(body["meta"]["guardrail_passed"])
-        self.assertIn("24–48", body["next_steps"])
+        self.assertEqual(body["meta"]["provider"], "fallback_deterministic")
+        self.assertIn("срочно", body["next_steps"])
 
         diary_resp = client.post(
             "/api/v1/ml/diary-explain",

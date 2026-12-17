@@ -7,9 +7,9 @@ import time
 import unittest
 from unittest.mock import patch
 
-from ml.config import MLConfig
-from ml.gigachat_client import GigaChatClient, GigaChatError, extract_json_object
-from ml.metrics import BudgetTracker, UsageRecord, estimate_cost_rub
+from ml.ml.config import MLConfig
+from ml.ml.gigachat_client import GigaChatClient, GigaChatError, extract_json_object
+from ml.ml.metrics import BudgetTracker, UsageRecord, estimate_cost_rub
 
 
 class TestExtractJsonObject(unittest.TestCase):
@@ -120,7 +120,7 @@ class TestDotenvLoader(unittest.TestCase):
         import os
         import tempfile
         from pathlib import Path
-        from ml.config import load_dotenv
+        from ml.ml.config import load_dotenv
 
         with tempfile.TemporaryDirectory() as tmp:
             env_file = Path(tmp) / ".env"

@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from threading import Lock
+
 from fastapi import APIRouter
 
 from ml.ml.config import MLConfig
@@ -25,6 +27,7 @@ from ml.ml.schemas import (
 )
 
 router = APIRouter(prefix="/api/v1/ml", tags=["ml"])
+screening_model_lock = Lock()
 
 
 @router.get("/health")
@@ -58,9 +61,14 @@ def explain_screening(payload: ScreeningExplainRequest) -> ScreeningExplainRespo
         block_scores=payload.block_scores,
         red_flag_codes=payload.red_flag_codes,
         weights_version=payload.weights_version,
-        key_factors=payload.key_factors,
     )
-    out = generate_explanation(inp)
+    if inp.level == "red_flag" or inp.red_flag_codes or not screening_model_lock.acquire(blocking=False):
+        out = generate_explanation(inp, use_llm_if_configured=False)
+    else:
+        try:
+            out = generate_explanation(inp)
+        finally:
+            screening_model_lock.release()
     return ScreeningExplainResponse(**out.to_dict())
 
 
