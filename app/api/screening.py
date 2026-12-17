@@ -1,6 +1,9 @@
 import uuid
 from typing import Any
 
+from fastapi import Response
+from app.pdf.screening_report import build_screening_pdf
+
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
@@ -173,8 +176,6 @@ async def _complete(db: DB, s: ScreeningSession) -> None:
     s.completed_at = datetime.now(timezone.utc)
 
 
-from fastapi import Response
-from app.pdf.screening_report import build_screening_pdf
 
 @router.get(
     "/sessions/{token}/result.pdf",
