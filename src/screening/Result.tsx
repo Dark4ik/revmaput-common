@@ -1,8 +1,9 @@
-import { RiArrowRightLine, RiCheckboxCircleLine, RiErrorWarningLine, RiShieldCrossLine } from '@remixicon/react'
+import { RiDownload2Line, RiArrowRightLine, RiCheckboxCircleLine, RiErrorWarningLine, RiShieldCrossLine } from '@remixicon/react'
 import { useEffect, useState } from 'react'
+import { Button } from '@/components/base/buttons/button'
 import { Chip } from '@/components/base/badges/chip'
 import { PortalButton, PortalLink, PortalNotice } from '../PortalUi'
-import { explainResult, type ScreeningResult } from './api'
+import { downloadResult, explainResult, type ScreeningResult } from './api'
 
 const levels = {
   low: {
@@ -62,7 +63,32 @@ function Explanation({ result }: { result: ScreeningResult }) {
   )
 }
 
-export function Result({ result, disclaimer, onRestart }: {
+function ExportButton({ token }: { token: string }) {
+  const [state, setState] = useState<'idle' | 'pending' | 'done' | 'error'>('idle')
+  async function download() {
+    if (state === 'pending') return
+    setState('pending')
+    try {
+      await downloadResult(token)
+      setState('done')
+    } catch {
+      setState('error')
+    }
+  }
+  return (
+    <div className="export-result">
+      <Button onClick={download} leadingIcon={RiDownload2Line} disabled={state === 'pending'}>
+        {state === 'pending' ? 'Готовим PDF…' : 'Скачать результат (PDF)'}
+      </Button>
+      <p role="status">{state === 'error'
+        ? 'Не удалось скачать PDF. Попробуйте ещё раз.'
+        : state === 'done' ? 'Скачивание началось.' : 'В файле будут результаты анкеты. Сохраните его в безопасном месте.'}</p>
+    </div>
+  )
+}
+
+export function Result({ token, result, disclaimer, onRestart }: {
+  token: string
   result: ScreeningResult
   disclaimer: string
   onRestart: () => void
@@ -101,11 +127,12 @@ export function Result({ result, disclaimer, onRestart }: {
         <p>{presentation.recommendation}</p>
         {!urgent && <PortalLink className="result-guide" to="/doctor-guide" trailingIcon={RiArrowRightLine}>К какому врачу и с чем идти</PortalLink>}
       </section>
+      <ExportButton token={token} />
       <Explanation result={result} />
       <PortalNotice title="Об анкете">{disclaimer}</PortalNotice>
       <div className="screening-actions">
         <PortalButton variant="secondary" to="/screening" onClick={onRestart}>Начать новую анкету</PortalButton>
-        <PortalButton to="/">На главную</PortalButton>
+        <PortalButton variant="secondary" to="/">На главную</PortalButton>
       </div>
     </div>
   )

@@ -1,18 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { RiArrowLeftLine, RiArrowRightLine, RiFileList3Line } from '@remixicon/react'
-import { Form } from 'react-aria-components'
+import { Form, Radio, RadioGroup } from 'react-aria-components'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/base/buttons/button'
 import { Checkbox } from '@/components/base/checkbox/checkbox'
 import { ProgressBar } from '@/components/base/progress/progress'
-import { RadioCard } from '@/components/base/radio/radio-card'
-import { RadioGroup } from '@/components/base/radio/radio'
 import { PortalButton, PortalLink, PortalNotice } from '../PortalUi'
-import { completeSession, createSession, loadQuestions, saveAnswer, type Question } from './api'
+import { completeSession, createSession, loadQuestions, saveAnswer, type QuestionBlock } from './api'
 import { emptyScreeningDraft, type ScreeningDraft } from './draft'
 import { Result } from './Result'
 
-const confirmation = 'Я понимаю, что это не медицинская услуга и не диагноз'
+const confirmation = 'Я понимаю, что анкета не заменяет консультацию врача'
 
 type ScreeningProps = {
   title: string
@@ -26,7 +24,7 @@ function questionPath(index: number) {
 }
 
 export function Screening({ title, ...screenProps }: ScreeningProps) {
-  const [questions, setQuestions] = useState<Question[]>([])
+  const [blocks, setBlocks] = useState<QuestionBlock[]>([])
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const { draft, disclaimer, onDraftChange } = screenProps
@@ -35,7 +33,7 @@ export function Screening({ title, ...screenProps }: ScreeningProps) {
     const request = new AbortController()
     loadQuestions(request.signal).then(data => {
       if (data.length === 0) throw new Error('Empty questionnaire')
-      if (!request.signal.aborted) setQuestions(data)
+      if (!request.signal.aborted) setBlocks(data)
     }).catch(() => {
       if (!request.signal.aborted) setLoadError(true)
     })
@@ -56,7 +54,7 @@ export function Screening({ title, ...screenProps }: ScreeningProps) {
               }}>Попробовать ещё раз</Button>
             </div>
           </>
-        ) : questions.length === 0 ? (
+        ) : blocks.length === 0 ? (
           <div role="status">
             <p>Загружаем вопросы…</p>
             <ProgressBar className="mt-3" isIndeterminate aria-label="Загрузка вопросов" />
@@ -64,9 +62,9 @@ export function Screening({ title, ...screenProps }: ScreeningProps) {
         ) : (
           <Routes>
             <Route index element={<Introduction {...screenProps} />} />
-            <Route path="question/:step?" element={<QuestionStep {...screenProps} questions={questions} />} />
-            <Route path="finish" element={draft.result ? (
-              <Result result={draft.result} disclaimer={disclaimer} onRestart={() => onDraftChange(emptyScreeningDraft)} />
+            <Route path="question/:step?" element={<QuestionStep {...screenProps} blocks={blocks} />} />
+            <Route path="finish" element={draft.result && draft.sessionToken ? (
+              <Result token={draft.sessionToken} result={draft.result} disclaimer={disclaimer} onRestart={() => onDraftChange(emptyScreeningDraft)} />
             ) : <Navigate to="/screening" replace />} />
             <Route path="*" element={<Navigate to="/screening" replace />} />
           </Routes>
@@ -93,7 +91,7 @@ function Introduction({ disclaimer, draft, onDraftChange }: Omit<ScreeningProps,
     try {
       const sessionToken = draft.sessionToken ?? await createSession()
       onDraftChange({ ...draft, sessionToken })
-      navigate(questionPath(0))
+      navigate(questionPath(draft.step))
     } catch {
       setError(true)
     } finally {
@@ -107,7 +105,7 @@ function Introduction({ disclaimer, draft, onDraftChange }: Omit<ScreeningProps,
         <span className="panel-icon"><RiFileList3Line aria-hidden="true" /></span>
         <div>
           <h2>Перед началом</h2>
-          <p>Используйте вымышленные ответы. Анкета сохранит их в гостевой сессии.</p>
+          <p>4 этапа, 22 вопроса. Используйте вымышленные ответы. Анкета сохранит их в гостевой сессии.</p>
         </div>
       </div>
       <PortalNotice title="Об анкете">{disclaimer}</PortalNotice>
@@ -124,54 +122,59 @@ function Introduction({ disclaimer, draft, onDraftChange }: Omit<ScreeningProps,
       {error && <p className="screening-error" role="alert">Не удалось начать анкету. Попробуйте ещё раз.</p>}
       <div className="screening-actions">
         <Button disabled={!draft.accepted || pending} onClick={start} trailingIcon={RiArrowRightLine}>
-          {pending ? 'Открываем анкету…' : draft.result ? 'Открыть результат' : 'Начать анкету'}
+          {pending ? 'Открываем анкету…' : draft.result ? 'Открыть результат' : draft.sessionToken ? 'Продолжить анкету' : 'Начать анкету'}
         </Button>
       </div>
     </>
   )
 }
 
-function QuestionStep({ draft, onDraftChange, questions }: Omit<ScreeningProps, 'title' | 'disclaimer'> & { questions: Question[] }) {
-  const { step } = useParams()
-  const index = step === undefined ? 0 : questions.findIndex((_, position) => step === String(position + 1))
-  const token = draft.sessionToken
-  if (!draft.accepted || !token || !questions[index]) return <Navigate to="/screening" replace />
+type StepProps = Omit<ScreeningProps, 'title' | 'disclaimer'> & { blocks: QuestionBlock[] }
+
+function QuestionStep(props: StepProps) {
+  const { step = '1' } = useParams()
+  const { draft, blocks } = props
+  const index = Number(step) - 1
+  if (!draft.accepted || !draft.sessionToken) return <Navigate to="/screening" replace />
   if (draft.result) return <Navigate to="/screening/finish" replace />
-
-  const unanswered = questions.findIndex(question => question.required && draft.answers[question.code] === undefined)
-  if (unanswered >= 0 && unanswered < index) return <Navigate to={questionPath(unanswered)} replace />
-
-  return <QuestionForm key={questions[index].code} {...{ draft, onDraftChange, questions, index, token }} />
+  if (!blocks[index] || index > draft.step) return <Navigate to={questionPath(draft.step)} replace />
+  return <BlockForm key={index} {...props} index={index} token={draft.sessionToken} />
 }
 
-function QuestionForm({ draft, onDraftChange, questions, index, token }: Omit<ScreeningProps, 'title' | 'disclaimer'> & {
-  questions: Question[]
-  index: number
-  token: string
-}) {
+function BlockForm({ draft, onDraftChange, blocks, index, token }: StepProps & { index: number; token: string }) {
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
-  const question = questions[index]
-  const answer = draft.answers[question.code] ?? null
-  const position = index + 1
-  const isLast = position === questions.length
-  const back = index === 0 ? '/screening' : questionPath(index - 1)
+  const { title, code, questions } = blocks[index]
+  const last = index === blocks.length - 1
+  const missing = questions.find(q => q.required && !draft.answers[q.code])
+  const urgent = code === 'V' && questions.find(q => draft.answers[q.code] === 'yes')
 
-  async function next(event: FormEvent) {
-    event.preventDefault()
-    if (pending || (question.required && answer === null)) return
-
+  async function submit(current: ScreeningDraft, immediate?: string) {
+    if (pending) return
     setPending(true)
     setError(false)
     try {
-      const saved = answer === null ? null : await saveAnswer(token, question.code, answer)
-      if (saved?.is_red_flag_triggered || isLast) {
+      // A red flag closes the server session immediately. Never queue other answers after it.
+      for (const q of questions) {
+        if (immediate && immediate !== q.code) continue
+        const value = current.answers[q.code]
+        if (!value) continue
+        const saved = await saveAnswer(token, q.code, value)
+        if (saved.is_red_flag_triggered) {
+          const result = await completeSession(token)
+          onDraftChange({ ...current, result })
+          navigate('/screening/finish')
+          return
+        }
+      }
+      if (last) {
         const result = await completeSession(token)
-        onDraftChange({ ...draft, result })
+        onDraftChange({ ...current, result })
         navigate('/screening/finish')
       } else {
-        navigate(questionPath(position))
+        onDraftChange({ ...current, step: index + 1 })
+        navigate(questionPath(index + 1))
       }
     } catch {
       setError(true)
@@ -180,24 +183,50 @@ function QuestionForm({ draft, onDraftChange, questions, index, token }: Omit<Sc
     }
   }
 
+  function next(event: FormEvent) {
+    event.preventDefault()
+    if (urgent) return void submit(draft, urgent.code)
+    if (missing) {
+      const field = document.getElementById('row-' + missing.code)
+      field?.querySelector('input')?.focus({ preventScroll: true })
+      field?.scrollIntoView({ block: 'center' })
+      return
+    }
+    void submit(draft)
+  }
+
+  function choose(question: string, value: string) {
+    const current = { ...draft, step: index, answers: { ...draft.answers, [question]: value } }
+    onDraftChange(current)
+    if (code === 'V' && value === 'yes') void submit(current, question)
+  }
+
   return (
     <>
-      <ProgressBar className="question-progress" label="Прогресс анкеты" value={position}
-        maxValue={questions.length} valueLabel={`Вопрос ${position} из ${questions.length}`} />
-      <h2 id="screening-step-heading" tabIndex={-1}>{question.text}</h2>
-      <Form onSubmit={next}>
-        <RadioGroup aria-labelledby="screening-step-heading" className="question-options" name={question.code}
-          isRequired={question.required} isDisabled={pending} value={answer}
-          onChange={value => onDraftChange({ ...draft, answers: { ...draft.answers, [question.code]: value } })}>
-          {question.choices.map(({ value, label }) => (
-            <RadioCard className="question-option" key={value} value={value} title={label} />
-          ))}
-        </RadioGroup>
-        {error && <p className="screening-error" role="alert">Не удалось сохранить ответ или получить результат. Попробуйте ещё раз.</p>}
+      <ProgressBar className="question-progress" label={`Этап ${index + 1} из ${blocks.length}`}
+        value={index + 1} maxValue={blocks.length} valueLabel={`${questions.filter(q => draft.answers[q.code]).length} из ${questions.length}`} />
+      <h2 id="screening-step-heading" tabIndex={-1}>{title}</h2>
+      {code === 'V' && <p className="flag-hint">При ответе «Да» сразу откроется результат.</p>}
+      <Form onSubmit={next} validationBehavior="aria" className="block-form">
+        {questions.map(q => (
+          <div className="question-row" id={'row-' + q.code} key={q.code}>
+            <p id={'question-' + q.code}>{q.text}</p>
+            <RadioGroup aria-labelledby={'question-' + q.code} name={q.code}
+              className={'question-options' + (q.choices.some(item => item.label.length > 10) ? ' long-options' : '')}
+              isRequired={q.required} isDisabled={pending || Boolean(urgent)} value={draft.answers[q.code] ?? null}
+              onChange={value => choose(q.code, value)}>
+              {q.choices.map(({ value, label }) => (
+                <Radio className="question-option" key={value} value={value}>{label}</Radio>
+              ))}
+            </RadioGroup>
+          </div>
+        ))}
+        {error && <p className="screening-error" role="alert">{urgent ? 'Обратитесь за срочной медицинской помощью. ' : ''}Не удалось сохранить ответы. Попробуйте ещё раз.</p>}
         <div className="screening-actions">
-          {!pending && <PortalButton variant="secondary" to={back} leadingIcon={RiArrowLeftLine}>{index === 0 ? 'К вступлению' : 'Назад'}</PortalButton>}
-          <Button type="submit" disabled={pending || (question.required && answer === null)} trailingIcon={RiArrowRightLine}>
-            {pending ? 'Сохраняем ответ…' : isLast ? 'Получить результат' : 'Далее'}
+          {!pending && !urgent && <PortalButton variant="secondary" to={index === 0 ? '/screening' : questionPath(index - 1)}
+            leadingIcon={RiArrowLeftLine}>{index === 0 ? 'К вступлению' : 'Назад'}</PortalButton>}
+          <Button type="submit" disabled={pending} trailingIcon={RiArrowRightLine}>
+            {pending ? 'Сохраняем…' : urgent ? 'Повторить' : missing ? 'К пропущенному вопросу' : last ? 'Получить результат' : 'Далее'}
           </Button>
         </div>
       </Form>

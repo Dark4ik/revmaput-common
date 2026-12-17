@@ -3,6 +3,8 @@ import { RiArrowRightLine, RiBookOpenLine, RiFileList3Line, RiHeartPulseLine, Ri
 import { Link, Route, Routes, useLocation } from 'react-router'
 import { DashboardSidebar, type DashboardNavItem } from '@/components/application/dashboard/dashboard-sidebar'
 import { Breadcrumb, BreadcrumbItem } from '@/components/base/breadcrumb/breadcrumb'
+import { ArticlePage } from './library/ArticlePage'
+import { articles, topicFor, topics, preview } from './library/articles'
 import libraryImage from './assets/library.webp'
 import { PortalButton, PortalLink } from './PortalUi'
 import type { DiaryEntries, DiaryEntry } from './diary/Diary'
@@ -30,7 +32,7 @@ const navigation = [
   { key: '/library', label: 'Библиотека', icon: RiBookOpenLine, href: '/library' },
 ] as const satisfies readonly DashboardNavItem[]
 
-const disclaimer = 'Сервис носит информационный характер. Он не ставит диагноз и не заменяет консультацию врача.'
+const disclaimer = 'Сервис носит информационный характер. Анкета не заменяет консультацию врача.'
 
 function Brand() {
   return (
@@ -45,14 +47,15 @@ function Header() {
   const { pathname } = useLocation()
   const path = pathname.toLowerCase().replace(/\/+$/, '') || '/'
   const current = path.startsWith('/screening/') ? '/screening' : path
-  const label = pages[current as keyof typeof pages] ?? 'Страница не найдена'
+  const topic = topicFor(current)
+  const label = topic?.title ?? pages[current as keyof typeof pages] ?? 'Страница не найдена'
 
   return (
     <header className="workspace-header">
       <div className="mobile-brand"><Brand /></div>
       <Breadcrumb aria-label="Хлебные крошки" className="workspace-breadcrumb">
         <BreadcrumbItem href="/" icon={RiHome4Line}>Портал</BreadcrumbItem>
-        {current === '/doctor-guide' && <BreadcrumbItem href="/library">Библиотека</BreadcrumbItem>}
+        {(topic || current === '/doctor-guide') && <BreadcrumbItem href="/library">Библиотека</BreadcrumbItem>}
         <BreadcrumbItem current>{label}</BreadcrumbItem>
       </Breadcrumb>
       <PortalButton to="/#how" variant="secondary" leadingIcon={RiQuestionLine}>Справка</PortalButton>
@@ -63,7 +66,7 @@ function Header() {
 function Navigation() {
   const { pathname } = useLocation()
   const current = pathname.toLowerCase().replace(/\/+$/, '') || '/'
-  const section = current.startsWith('/screening/') ? '/screening' : current === '/doctor-guide' ? '/library' : current
+  const section = current.startsWith('/screening/') ? '/screening' : current === '/doctor-guide' || topicFor(current) ? '/library' : current
   const currentKind = current === section ? 'page' : 'location'
   return (
     <>
@@ -109,14 +112,18 @@ function Library() {
           </div>
         </section>
         <section className="portal-panel library-topics" aria-labelledby="topics-title">
-          <h2 id="topics-title">Запланированные темы</h2>
-          <p>Статьи появятся после медицинского рецензирования.</p>
+          <h2 id="topics-title">Заболевания</h2>
+          {preview && <p>Материалы для медицинской рецензии</p>}
           <ul role="list">
-            <li>Ревматоидный артрит</li>
-            <li>Подагра</li>
-            <li>Системная красная волчанка</li>
-            <li>Спондилоартрит</li>
+            {topics.map(({ slug, title }) => (
+              <li key={slug}>
+                {articles[slug] ? (
+                  <Link to={'/library/' + slug}>{title}<RiArrowRightLine aria-hidden="true" /></Link>
+                ) : <span>{title}</span>}
+              </li>
+            ))}
           </ul>
+          {topics.some(topic => !articles[topic.slug]) && <p>Статьи откроются после медицинской рецензии.</p>}
         </section>
       </div>
     </div>
@@ -148,6 +155,14 @@ function DoctorGuide() {
           </ul>
           <PortalLink to="/account">Открыть дневник симптомов</PortalLink>
         </section>
+        <section>
+          <h2>Что спросить у врача</h2>
+          <ul>
+            <li>Какие проявления важно отслеживать до следующего приёма?</li>
+            <li>Нужны ли обследования или консультация другого специалиста?</li>
+            <li>Когда прийти повторно и в каких случаях обращаться срочно?</li>
+          </ul>
+        </section>
         <p>{disclaimer}</p>
         <ul className="doctor-guide-sources" aria-label="Источники">
           <li><a className="article-link" href="https://www.nhs.uk/symptoms/joint-pain/">NHS о боли в суставах</a></li>
@@ -164,8 +179,8 @@ function RouteEffects() {
     const pagePath = pathname.toLowerCase().replace(/\/+$/, '') || '/'
     const question = /^\/screening\/question(?:\/(\d+))?$/.exec(pagePath)
     const title = question
-      ? `Вопрос ${question[1] ?? 1}`
-      : pages[pagePath as keyof typeof pages] ?? 'Страница не найдена'
+      ? `Этап ${question[1] ?? 1}`
+      : topicFor(pagePath)?.title ?? pages[pagePath as keyof typeof pages] ?? 'Страница не найдена'
     document.title = `${title} | РевмаПуть`
 
     if (hash === '#how') {
@@ -212,6 +227,10 @@ export function App() {
                 <Diary title={pages['/account']} entries={diaryEntries} onSave={saveDiaryEntry} />
               } />
               <Route path="/library" element={<Library />} />
+              {topics.map(({ slug, title }) => {
+                const article = articles[slug]
+                return article && <Route key={slug} path={'/library/' + slug} element={<ArticlePage title={title} article={article} />} />
+              })}
               <Route path="/doctor-guide" element={<DoctorGuide />} />
               <Route path="/privacy" element={
                 <SectionFrame title={pages['/privacy']}>

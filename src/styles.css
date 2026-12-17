@@ -173,7 +173,7 @@ body { background: var(--color-background-full); color: var(--color-text-primary
 .library-feature p, .library-topics p { margin-top: .35rem; font-size: .9rem; }
 .library-feature a { margin-top: .8rem; }
 .library-topics ul { display: grid; margin-top: .8rem; }
-.library-topics li { padding-block: .6rem; border-top: 1px solid var(--portal-panel-border); font-size: .9rem; }
+.library-topics li { border-top: 1px solid var(--portal-panel-border); font-size: .9rem; }
 
 .step-header { display: flex; align-items: flex-start; gap: .7rem; margin-bottom: 1rem; }
 .step-header p { margin-top: .25rem; font-size: .93rem; }
@@ -183,9 +183,30 @@ body { background: var(--color-background-full); color: var(--color-text-primary
 .screening-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-top: 1.12rem; }
 form > .screening-actions, .screening-result > .screening-actions { justify-content: space-between; }
 .question-progress { margin-bottom: 1.15rem; }
-.question-options { margin-top: 1rem; }
-.question-option .truncate { overflow: visible; text-overflow: clip; white-space: normal; }
-.question-option[data-selected] { border-color: var(--color-accent-500); background: var(--color-accent-50); }
+.flag-hint { color: var(--portal-muted); margin-top: .5rem; }
+.block-form { container-type: inline-size; margin-top: .5rem; }
+.question-row { display: grid; align-items: center; gap: .65rem; padding: 1rem 0; border-bottom: 1px solid var(--portal-panel-border); }
+.question-row p { line-height: 1.45; font-weight: 500; }
+.question-options { display: flex; gap: .4rem; flex-wrap: wrap; }
+.question-option {
+  display: flex; justify-content: center; align-items: center; flex: 1 1 auto;
+  min-height: 2.75rem; min-width: 4rem; padding: .5rem .72rem;
+  color: var(--color-text-primary); font-size: .9rem; font-weight: 520; text-align: center;
+  border: 1px solid #8794a8; border-radius: .65rem; cursor: pointer;
+}
+.long-options { display: grid; }
+.long-options .question-option { justify-content: flex-start; text-align: left; }
+.question-option[data-hovered] { background: var(--color-accent-50); }
+.question-option[data-selected] { background: #1449dc; border-color: #1449dc; color: white; }
+.question-option[data-focus-visible] { outline: 2px solid #1449dc; outline-offset: 3px; }
+.question-option[data-disabled] { cursor: default; }
+.block-form .screening-actions { margin-top: 1rem; }
+@container (min-width: 36rem) {
+  .question-row { padding-block: .72rem; }
+  .question-row:not(:has(.long-options)) { grid-template-columns: minmax(0,1fr) auto; gap: 1.35rem; }
+  .long-options { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .long-options:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
 .screening-error { margin-top: .55rem; color: var(--color-text-destructive) !important; }
 .screening-result { display: grid; gap: .95rem; }
 .result-banner {
@@ -266,3 +287,16 @@ form > .screening-actions, .screening-result > .screening-actions { justify-cont
   .overview-heading { flex-wrap: wrap; }
   .diary-stats { grid-template-columns: minmax(0, 1fr); }
 }
+
+.export-result { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+.export-result button { min-height: 2.85rem; max-width: 100%; white-space: normal; }
+.export-result p { flex: 1 1 15rem; color: var(--portal-muted); font-size: .86rem; }
+
+.library-topics li > * { display: flex; padding: 1rem .25rem; gap: .75rem; align-items: center; justify-content: space-between; font-size: 1rem; font-weight: 560; }
+.library-topics li a:hover { color: var(--color-accent-800); background: var(--color-accent-50); }
+.library-topics li svg { flex: none; width: 1.2rem; height: 1.2rem; color: var(--color-accent-800); }
+.article-back { min-height: 2.75rem; margin-bottom: .45rem; }
+.doctor-guide { line-height: 1.65; overflow-wrap: anywhere; }
+.doctor-guide a { min-height: 2.75rem; align-items: center; text-decoration: underline; text-underline-offset: .2em; }
+.knowledge .review-label { color: #774100; background: #fff4d9; font-size: .88rem; border-radius: .6rem; width: fit-content; padding: .42rem .75rem; margin-bottom: .8rem; }
+.knowledge > div > p:last-child { font-size: 1.1rem; color: var(--color-text-primary); }

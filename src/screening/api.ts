@@ -15,8 +15,10 @@ export type ScreeningResult = {
   weights_version: string
 }
 
+export type QuestionBlock = { code: string; title: string; questions: Question[] }
+
 type Questionnaire = {
-  blocks: { questions: (Omit<Question, 'choices'> & { options?: Choice[] })[] }[]
+  blocks: { code: string; title: string; questions: (Omit<Question, 'choices'> & { options?: Choice[] })[] }[]
 }
 
 const booleanChoices = [
@@ -30,14 +32,17 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json()
 }
 
-export async function loadQuestions(signal: AbortSignal): Promise<Question[]> {
+export async function loadQuestions(signal: AbortSignal): Promise<QuestionBlock[]> {
   const data = await request<Questionnaire>('/questions', { signal })
-  return data.blocks.flatMap(block => block.questions.map(question => ({
-    code: question.code,
-    text: question.text,
-    required: question.required,
-    choices: question.options ?? booleanChoices,
-  })))
+  return data.blocks.map(({ code, title, questions }) => ({
+    code, title,
+    questions: questions.map(question => ({
+      code: question.code,
+      text: question.text,
+      required: question.required,
+      choices: question.options ?? booleanChoices,
+    })),
+  }))
 }
 
 export async function createSession() {
@@ -73,4 +78,23 @@ export async function explainResult(result: ScreeningResult, signal: AbortSignal
     throw new Error('Explanation API returned no summary')
   }
   return summary_human
+}
+
+export async function downloadResult(token: string) {
+  const response = await fetch(`/api/screening/sessions/${encodeURIComponent(token)}/result.pdf`, {
+    cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000),
+  })
+  if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'application/pdf') {
+    throw new Error('PDF unavailable')
+  }
+  const pdf = await response.blob()
+  if (await pdf.slice(0, 5).text() !== '%PDF-') throw new Error('Invalid PDF')
+  const url = URL.createObjectURL(pdf)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'revmaput-result.pdf'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
