@@ -29,9 +29,48 @@ INK = "#17273E"
 MUTED = "#41516A"
 ACCENT = "#244BB4"
 
+DISCLAIMER = (
+    "Результат скрининга носит исключительно информационный характер, "
+    "не является медицинской услугой, не устанавливает диагноз и не заменяет "
+    "очную консультацию врача."
+)
 
-def build_screening_pdf(*, level: str, total_score: int, block_scores: dict[str, int],
-                        red_flag_codes: list[str], created_at: str) -> bytes:
+NEXT_STEPS_BY_LEVEL = {
+    "red_flag": (
+        "Обратитесь к врачу (терапевту, дежурному врачу или ревматологу) "
+        "в течение 24–48 часов. При резком усилении боли, нарастании отёка "
+        "или высокой температуре обратитесь за неотложной медицинской помощью."
+    ),
+    "high": (
+        "Рекомендуется запланировать очный визит к ревматологу или терапевту "
+        "в ближайшее время (желательно в течение 1–2 недель). Возьмите с собой "
+        "этот документ и результаты ранее выполненных анализов."
+    ),
+    "medium": (
+        "Рекомендуется запланировать плановую консультацию к терапевту "
+        "(при возможности — к ревматологу). До приёма полезно несколько дней "
+        "отмечать выраженность боли и длительность утренней скованности."
+    ),
+    "low": (
+        "Специальных срочных действий не требуется. Если дискомфорт сохранится "
+        "или появятся новые симптомы (припухлость, скованность по утрам, "
+        "повышение температуры), обратитесь к терапевту в плановом порядке."
+    ),
+}
+
+
+def build_screening_pdf(
+    *,
+    level: str,
+    total_score: int,
+    block_scores: dict[str, int],
+    red_flag_codes: list[str],
+    created_at: str,
+    summary_human: str | None = None,
+    questions_for_doctor: list[str] | None = None,
+    next_steps: str | None = None,
+    disclaimer: str | None = None,
+) -> bytes:
     output = io.BytesIO()
     canvas = Canvas(output, pagesize=A4, pdfVersion=(1, 7), lang="ru-RU", initialFontName=FONT)
     canvas.setTitle("Результат скрининга")
@@ -71,28 +110,53 @@ def build_screening_pdf(*, level: str, total_score: int, block_scores: dict[str,
 
     urgent = level == "red_flag" or bool(red_flag_codes)
     label, ink, surface, advice = LEVELS["red_flag" if urgent else level]
+
     paragraph("РевмаПуть", 56, 16, ACCENT)
     paragraph("Результат скрининга", 104, 26, INK, "H1")
     paragraph(f"Анкета завершена {created_at}", 132, 12, MUTED)
+
     panel(160, 90, surface)
     paragraph("Уровень настороженности", 192, 12, ink, "H2", 16)
     paragraph(label, 226, 19, ink, inset=16)
-    paragraph("Что повлияло", 300, 18, INK, "H2")
+
+    # ML: пояснение человеческим языком (если есть)
+    top = 300
+    if summary_human and summary_human.strip():
+        top = paragraph("Что это значит", top, 18, INK, "H2")
+        top = paragraph(summary_human, top + 6, 12, INK) + 18
+
+    top = paragraph("Что повлияло", top, 18, INK, "H2")
     if urgent:
-        end = paragraph("Один из ответов указал на симптом, который нужно срочно оценить очно. "
-                        "Анкета завершена досрочно, сумма баллов не рассчитывалась.", 334)
+        end = paragraph(
+            "Один из ответов указал на симптом, который нужно срочно оценить очно. "
+            "Анкета завершена досрочно, сумма баллов не рассчитывалась.",
+            top + 6,
+        )
     else:
-        end = 330
+        end = top + 2
         for code, title in BLOCKS.items():
             if code in block_scores:
                 end = paragraph(f"{title} — {block_scores[code]}", end) + 12
         end = paragraph(f"Сумма баллов — {total_score}", end + 4, 15, ACCENT)
+
+    # ML: вопросы к врачу (если есть)
+    if questions_for_doctor:
+        end = paragraph("Вопросы, которые стоит обсудить с врачом", end + 36, 18, INK, "H2")
+        for q in questions_for_doctor:
+            if not str(q).strip():
+                continue
+            end = paragraph(f"• {q}", end + 4, 12, INK) + 6
+        end += 24
+
     end = paragraph("Что делать дальше", end + 36, 18, INK, "H2")
-    paragraph(advice, end + 6)
+    paragraph(next_steps or advice, end + 6)
+
     panel(674, 114, "#F1F5FA")
     paragraph("Об анкете", 705, 14, INK, "H2", 16)
-    paragraph("Результат носит информационный характер и не заменяет консультацию врача. "
-              "Сохраните файл в безопасном месте.", 732, 12, MUTED, inset=16)
+    paragraph(
+        disclaimer or DISCLAIMER,
+        732, 12, MUTED, inset=16,
+    )
 
     root["K"] = PDFArray(elements)
     root["ParentTree"] = PDFDictionary({"Nums": PDFArray([0, PDFArray(elements)])})
