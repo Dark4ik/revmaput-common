@@ -1,6 +1,7 @@
 import { RiDownload2Line, RiArrowRightLine, RiCheckboxCircleLine, RiErrorWarningLine, RiShieldCrossLine } from '@remixicon/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useContext } from 'react'
 import { Button } from '@/components/base/buttons/button'
+import { Account, Login } from '../Account'
 import { Chip } from '@/components/base/badges/chip'
 import { PortalButton, PortalLink, PortalNotice } from '../PortalUi'
 import { downloadResult, explainResult, type ScreeningResult } from './api'
@@ -93,6 +94,7 @@ export function Result({ token, result, disclaimer, onRestart }: {
   disclaimer: string
   onRestart: () => void
 }) {
+  const { user, loading } = useContext(Account)
   const urgent = result.level === 'red_flag' || result.red_flag_codes.length > 0
   const level = urgent ? 'red_flag' : result.level
   const presentation = levels[level]
@@ -127,6 +129,9 @@ export function Result({ token, result, disclaimer, onRestart }: {
         <p>{presentation.recommendation}</p>
         {!urgent && <PortalLink className="result-guide" to="/doctor-guide" trailingIcon={RiArrowRightLine}>К какому врачу и с чем идти</PortalLink>}
       </section>
+      {!loading && <div className="result-account">
+        {user ? <PortalLink to="/account" trailingIcon={RiArrowRightLine}>Мои анкеты</PortalLink> : <Login save />}
+      </div>}
       <ExportButton token={token} />
       <Explanation result={result} />
       <PortalNotice title="Об анкете">{disclaimer}</PortalNotice>

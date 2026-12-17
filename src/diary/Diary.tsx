@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useContext, useRef, useState, type FormEvent } from 'react'
 import { RiCalendarLine, RiFileList3Line, RiPencilLine, RiSave3Line } from '@remixicon/react'
 import { Accordion, AccordionItem } from '@/components/base/accordion/accordion'
 import { Button } from '@/components/base/buttons/button'
 import { Checkbox } from '@/components/base/checkbox/checkbox'
-import { HintText } from '@/components/base/input/hint-text'
-import { InputBase, TextField } from '@/components/base/input/input'
-import { Label } from '@/components/base/input/label'
 import { NumberField } from '@/components/base/number-field/number-field'
 import { Textarea } from '@/components/base/textarea/textarea'
+import { Account, AccountHeader, ResultHistory, type SavedResult } from '../Account'
+import { Calendar } from './Calendar'
 import { PortalNotice } from '../PortalUi'
 import { localDate } from './dates'
 
@@ -32,9 +31,9 @@ export type DiaryEntries = Partial<Record<string, DiaryEntry>>
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' })
 
 type DiaryProps = {
-  title: string
+  onOpen: (result: SavedResult) => void
   entries: DiaryEntries
-  onSave: (entry: DiaryEntry, previousDate: string | null) => void
+  onSave: (entry: DiaryEntry) => Promise<void>
 }
 
 function DiaryHistory({ entries, onEdit }: {
@@ -91,34 +90,32 @@ function DiaryHistory({ entries, onEdit }: {
   )
 }
 
-export function Diary({ title, entries, onSave }: DiaryProps) {
+export function Diary({ entries, onSave, onOpen }: DiaryProps) {
+  const { user } = useContext(Account)
   const [date, setDate] = useState(localDate)
-  const [editing, setEditing] = useState<DiaryEntry | null>(null)
+  const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState('')
   const formHeading = useRef<HTMLHeadingElement>(null)
-  const conflictingEntry = editing?.date !== date ? entries[date] : undefined
+  const editing = entries[date]
+  const since = user ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date(user.since)) : localDate()
 
-  useEffect(() => {
-    if (editing) formHeading.current?.focus()
-  }, [editing])
-
-  function editEntry(entry: DiaryEntry) {
+  function selectDay(value: string) {
+    if (saving) return
     setStatus('')
-    setEditing(entry)
-    setDate(entry.date)
-    if (editing === entry) formHeading.current?.focus()
+    setDate(value)
+    if (window.innerWidth < 1104) formHeading.current?.scrollIntoView({ block: 'start' })
+    formHeading.current?.focus({ preventScroll: true })
   }
 
-  function saveEntry(event: FormEvent<HTMLFormElement>) {
+  async function saveEntry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!date || conflictingEntry) return
-
+    if (saving) return
     const fields = new FormData(event.currentTarget)
     const readNumber = (name: NumericField) => {
       const value = fields.get(name)
       return typeof value === 'string' && value !== '' ? Number(value) : null
     }
-    onSave({
+    const entry = {
       date,
       pain: readNumber('pain'),
       fatigue: readNumber('fatigue'),
@@ -127,35 +124,32 @@ export function Diary({ title, entries, onSave }: DiaryProps) {
       painful: readNumber('painful'),
       flare: fields.has('flare'),
       notes: String(fields.get('notes') ?? '').trim(),
-    }, editing?.date ?? null)
-
-    event.currentTarget.reset()
-    setDate(localDate())
-    setStatus(editing ? 'Изменения сохранены.' : 'Запись добавлена в историю.')
-    setEditing(null)
+    }
+    if (!entry.flare && !entry.notes && numericFields.every(field => entry[field.name] === null)) {
+      setStatus('Заполните хотя бы одно поле.')
+      return
+    }
+    setSaving(true)
+    setStatus('')
+    try {
+      await onSave(entry)
+      setStatus('Запись сохранена.')
+    } catch {
+      setStatus('Не удалось сохранить запись. Проверьте подключение и повторите попытку.')
+    } finally { setSaving(false) }
   }
 
   return (
     <div className="portal-page diary-page">
-      <header className="page-heading"><h1>{title}</h1></header>
+      <AccountHeader />
       <div className="diary-layout">
-        <section className="portal-panel diary-panel" aria-labelledby="diary-form-heading">
-          <h2 id="diary-form-heading" tabIndex={-1} ref={formHeading}>{editing ? 'Изменить запись' : 'Новая запись'}</h2>
+        <Calendar date={date} entries={entries} since={since} onSelect={selectDay} />
+        <section className="portal-panel diary-panel day-form" aria-labelledby="diary-form-heading">
+          <h2 id="diary-form-heading" tabIndex={-1} ref={formHeading}>
+            Дневник · {dateFormat.format(new Date(date + 'T00:00:00Z'))}
+          </h2>
           <form className="diary-form" autoComplete="off" onSubmit={saveEntry}>
-            <div className="diary-fields" key={editing?.date ?? 'new'}>
-              <div className="diary-wide diary-date">
-                <TextField type="date" isRequired value={date} onChange={value => { setDate(value); setStatus('') }}>
-                  <Label>Дата записи</Label>
-                  <InputBase min="0001-01-01" max="9999-12-31" />
-                  <HintText>Одна запись на день.</HintText>
-                </TextField>
-                {conflictingEntry && (
-                  <div className="diary-conflict">
-                    <p>За этот день уже есть запись.</p>
-                    <Button variant="secondary" onClick={() => editEntry(conflictingEntry)}>Открыть запись</Button>
-                  </div>
-                )}
-              </div>
+            <div className="diary-fields" key={date}>
               {numericFields.map(field => (
                 <NumberField
                   key={field.name}
@@ -170,28 +164,20 @@ export function Diary({ title, entries, onSave }: DiaryProps) {
                 />
               ))}
               <Checkbox className="diary-wide min-h-10" name="flare" defaultSelected={editing?.flare ?? false}>Было обострение</Checkbox>
-              <Textarea className="diary-wide" name="notes" label="Заметки" rows={3} defaultValue={editing?.notes ?? ''} />
+              <Textarea className="diary-wide" name="notes" label="Заметки" rows={3} maxLength={2000} defaultValue={editing?.notes ?? ''} />
             </div>
             <div className="diary-actions">
-              <Button leadingIcon={RiSave3Line} type="submit" disabled={Boolean(conflictingEntry)}>
-                {editing ? 'Сохранить изменения' : 'Сохранить запись'}
+              <Button leadingIcon={RiSave3Line} type="submit" disabled={saving}>
+                {saving ? 'Сохраняем…' : editing ? 'Сохранить изменения' : 'Сохранить запись'}
               </Button>
-              {editing && (
-                <Button variant="secondary" onClick={() => {
-                  setEditing(null)
-                  setDate(localDate())
-                  formHeading.current?.focus()
-                }}>
-                  Отмена
-                </Button>
-              )}
             </div>
             <div className="diary-status" role="status">{status && <p>{status}</p>}</div>
           </form>
         </section>
         <div className="diary-side">
-          <DiaryHistory entries={entries} onEdit={editEntry} />
-          <PortalNotice title="Учебный дневник">Используйте вымышленные данные. Записи хранятся до обновления вкладки.</PortalNotice>
+          {user && <ResultHistory onOpen={onOpen} />}
+          <DiaryHistory entries={entries} onEdit={entry => selectDay(entry.date)} />
+          <PortalNotice title="Учебный дневник">Используйте вымышленные данные.</PortalNotice>
         </div>
       </div>
     </div>

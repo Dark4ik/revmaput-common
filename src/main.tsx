@@ -5,6 +5,7 @@ import { I18nProvider } from 'react-aria-components'
 import '@fontsource-variable/inter'
 import { App } from './App'
 import './styles.css'
+import './account.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

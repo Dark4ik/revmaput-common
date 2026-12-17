@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { RiArrowRightLine, RiBookOpenLine, RiCalendarCheckLine, RiCalendarLine, RiFileList3Line, RiInformationLine, RiTimeLine, RiAddLine } from '@remixicon/react'
+import { Account } from './Account'
 import { useLocation } from 'react-router'
 import { StatCards, type Stat } from '@/components/application/dashboard/stat-cards'
 import { Accordion, AccordionItem } from '@/components/base/accordion/accordion'
@@ -71,7 +72,8 @@ function Help({ disclaimer }: { disclaimer: string }) {
 }
 
 export function Overview({ draft, entries, disclaimer }: { draft: ScreeningDraft; entries: DiaryEntries; disclaimer: string }) {
-  const today = new Date()
+  const { user } = useContext(Account)
+  const today = new Date(localDate() + 'T12:00')
   const hasResult = Boolean(draft.result)
   const hasStarted = Boolean(draft.sessionToken)
 
@@ -84,7 +86,7 @@ export function Overview({ draft, entries, disclaimer }: { draft: ScreeningDraft
           </time>
           <h1>Обзор</h1>
         </div>
-        <PortalButton to="/account" variant="secondary" leadingIcon={RiAddLine}>Добавить запись</PortalButton>
+        <PortalButton to="/account" variant="secondary" leadingIcon={RiAddLine}>{user ? 'Мой дневник' : 'Добавить запись'}</PortalButton>
       </header>
       <div className="dashboard-grid">
         <section className="portal-panel screening-summary" aria-labelledby="screening-summary-heading">

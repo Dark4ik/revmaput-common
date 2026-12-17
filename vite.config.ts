@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { fileURLToPath } from 'node:url'
 
+const api = process.env.PORTAL_API ?? 'http://127.0.0.1:8000'
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -10,11 +12,15 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      '^/auth(?:\\?|$)': {
+        target: api,
+        rewrite: path => path.replace(/^\/auth/, '/account/callback'),
+      },
       '/api/v1/ml/explain': {
-        target: 'http://127.0.0.1:8000',
+        target: api,
       },
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: api,
         rewrite: path => path.replace(/^\/api/, ''),
       },
     },

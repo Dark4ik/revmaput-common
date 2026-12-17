@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useContext, useEffect, useState, type FormEvent } from 'react'
 import { RiArrowLeftLine, RiArrowRightLine, RiFileList3Line } from '@remixicon/react'
 import { Form, RadioGroup } from 'react-aria-components'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
@@ -9,6 +9,7 @@ import { ProgressBar } from '@/components/base/progress/progress'
 import { PortalButton, PortalLink, PortalNotice } from '../PortalUi'
 import { completeSession, createSession, loadQuestions, saveAnswer, type Question, type QuestionBlock } from './api'
 import { emptyScreeningDraft, type ScreeningDraft } from './draft'
+import { Account } from '../Account'
 import { Result } from './Result'
 import { compactLabel, statements } from './statements'
 
@@ -81,6 +82,8 @@ function Introduction({ disclaimer, draft, onDraftChange }: Omit<ScreeningProps,
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
 
+  const { user } = useContext(Account)
+
   async function start() {
     if (!draft.accepted || pending) return
     if (draft.result) {
@@ -107,7 +110,7 @@ function Introduction({ disclaimer, draft, onDraftChange }: Omit<ScreeningProps,
         <span className="panel-icon"><RiFileList3Line aria-hidden="true" /></span>
         <div>
           <h2>Перед началом</h2>
-          <p>4 этапа, 22 вопроса. Используйте вымышленные ответы. Анкета сохранит их в гостевой сессии.</p>
+          <p>4 этапа, 22 вопроса. Используйте вымышленные ответы. {user ? 'Результат сохранится в вашем кабинете.' : 'После анкеты можно войти и сохранить результат.'}</p>
         </div>
       </div>
       <PortalNotice title="Об анкете">{disclaimer}</PortalNotice>

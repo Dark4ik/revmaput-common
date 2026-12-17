@@ -8,6 +8,7 @@ import { articles, topicFor, topics, preview } from './library/articles'
 import libraryImage from './assets/library.webp'
 import { PortalButton, PortalLink } from './PortalUi'
 import type { DiaryEntries, DiaryEntry } from './diary/Diary'
+import { Account, Admin, SessionButton, accountApi, type User, type SavedResult } from './Account'
 import { emptyScreeningDraft } from './screening/draft'
 
 const Overview = lazy(() => import('./Overview').then(module => ({ default: module.Overview })))
@@ -18,7 +19,8 @@ const pages = {
   '/': 'Обзор',
   '/screening': 'Скрининговая анкета',
   '/screening/finish': 'Завершение анкеты',
-  '/account': 'Дневник симптомов',
+  '/account': 'Личный кабинет',
+  '/admin': 'Администрирование',
   '/library': 'Библиотека знаний',
   '/doctor-guide': 'К какому врачу и с чем идти',
   '/privacy': 'Политика конфиденциальности',
@@ -58,7 +60,10 @@ function Header() {
         {(topic || current === '/doctor-guide') && <BreadcrumbItem href="/library">Библиотека</BreadcrumbItem>}
         <BreadcrumbItem current>{label}</BreadcrumbItem>
       </Breadcrumb>
-      <PortalButton to="/#how" variant="secondary" leadingIcon={RiQuestionLine}>Справка</PortalButton>
+      <div className="header-buttons">
+        <PortalButton to="/#how" variant="secondary" className="help-button" leadingIcon={RiQuestionLine}>Справка</PortalButton>
+        <SessionButton />
+      </div>
     </header>
   )
 }
@@ -200,17 +205,67 @@ export function App() {
   const [screeningDraft, setScreeningDraft] = useState(emptyScreeningDraft)
   const [diaryEntries, setDiaryEntries] = useState<DiaryEntries>({})
 
-  function saveDiaryEntry(entry: DiaryEntry, previousDate: string | null) {
-    setDiaryEntries(current => {
-      if (current[entry.date] && previousDate !== entry.date) return current
-      const updated = { ...current }
-      if (previousDate && previousDate !== entry.date) delete updated[previousDate]
-      updated[entry.date] = entry
-      return updated
-    })
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [unavailable, setUnavailable] = useState(false)
+  const { pathname } = useLocation()
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const signal = controller.signal
+    async function init() {
+      try {
+        const { user } = await accountApi<{ user: User | null }>('me', { signal })
+        if (signal.aborted) return
+        setUser(user)
+        if (user) {
+          const diary = await accountApi<DiaryEntry[]>('diary', { signal })
+          if (!signal.aborted) setDiaryEntries(Object.fromEntries(diary.map(e => [e.date, e])))
+        }
+      } catch {
+        if (!signal.aborted) setUnavailable(true)
+      } finally {
+        if (!signal.aborted) setLoading(false)
+      }
+    }
+    void init()
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    if (loading || unavailable) return
+    async function refresh() {
+      if (document.hidden) return
+      try {
+        const result = await accountApi<{ user: User | null }>('me')
+        if (user?.id !== result.user?.id || user?.admin !== result.user?.admin) window.location.reload()
+      } catch { /* Retry on the next focus. */ }
+    }
+    const timer = window.setInterval(refresh, 60000)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', refresh)
+    }
+  }, [loading, unavailable, user])
+
+  async function saveDiaryEntry(entry: DiaryEntry) {
+    if (user) {
+      await accountApi('diary', { method: 'PUT', body: JSON.stringify(entry),
+        headers: { 'Content-Type': 'application/json', 'X-Portal-User': user.id } })
+    }
+    setDiaryEntries(current => ({ ...current, [entry.date]: entry }))
   }
 
+  function openResult(saved: SavedResult) {
+    setScreeningDraft({ ...emptyScreeningDraft, accepted: true, sessionToken: saved.token, result: saved })
+  }
+
+  const accountPage = pathname.startsWith('/account') || pathname.startsWith('/admin')
   return (
+    <Account.Provider value={{ user, loading, token: screeningDraft.result ? screeningDraft.sessionToken ?? undefined : undefined }}>
     <div className="workspace">
       <a className="skip-link" href="#main">Перейти к содержанию</a>
       <Navigation />
@@ -218,14 +273,18 @@ export function App() {
         <Header />
         <main id="main" tabIndex={-1}>
           <Suspense fallback={<p className="portal-page" role="status">Загружаем раздел…</p>}>
-            <Routes>
+            {accountPage && (loading || unavailable) ? (
+              <div className="portal-page" role="status">{loading ? 'Загружаем кабинет…' :
+                <p>Не удалось открыть кабинет. <a href="/account">Попробовать ещё раз</a></p>}</div>
+            ) : <Routes>
               <Route path="/" element={<Overview draft={screeningDraft} entries={diaryEntries} disclaimer={disclaimer} />} />
               <Route path="/screening/*" element={
                 <Screening title={pages['/screening']} disclaimer={disclaimer} draft={screeningDraft} onDraftChange={setScreeningDraft} />
               } />
               <Route path="/account" element={
-                <Diary title={pages['/account']} entries={diaryEntries} onSave={saveDiaryEntry} />
+                <Diary entries={diaryEntries} onSave={saveDiaryEntry} onOpen={openResult} />
               } />
+              <Route path="/admin" element={<Admin />} />
               <Route path="/library" element={<Library />} />
               {topics.map(({ slug, title }) => {
                 const article = articles[slug]
@@ -234,7 +293,7 @@ export function App() {
               <Route path="/doctor-guide" element={<DoctorGuide />} />
               <Route path="/privacy" element={
                 <SectionFrame title={pages['/privacy']}>
-                  <p>В учебных формах используйте вымышленные данные. Ответы анкеты сохраняются на сервере в гостевой сессии. Записи дневника исчезают при обновлении вкладки.</p>
+                  <p>В учебных формах используйте вымышленные данные. Без входа результаты хранятся в гостевой сессии, а дневник очищается при обновлении страницы. При входе с Яндекс ID сервис получает идентификатор и логин. После входа результат текущей анкеты и новые записи дневника сохраняются в кабинете. Администратор видит логины, даты входа и общую статистику.</p>
                   <p>Для пояснения результата сервис может передать GigaChat уровень настороженности, итоговую сумму, баллы по блокам и версию анкеты.</p>
                 </SectionFrame>
               } />
@@ -248,11 +307,12 @@ export function App() {
                   <PortalLink to="/">Вернуться к обзору</PortalLink>
                 </SectionFrame>
               } />
-            </Routes>
+            </Routes>}
             <RouteEffects />
           </Suspense>
         </main>
       </div>
     </div>
+    </Account.Provider>
   )
 }
