@@ -1,0 +1,31 @@
+{
+  "sprint": 4,
+  "status": "prepared_for_medical_review",
+  "reviewer": null,
+  "articles": [
+    {
+      "slug": "rheumatoid-arthritis",
+      "file": "articles/rheumatoid-arthritis.md",
+      "reviewer": null
+    },
+    {
+      "slug": "gout",
+      "file": "articles/gout.md",
+      "reviewer": null
+    },
+    {
+      "slug": "sle",
+      "file": "articles/sle.md",
+      "reviewer": null
+    },
+    {
+      "slug": "spondyloarthritis",
+      "file": "articles/spondyloarthritis.md",
+      "reviewer": null
+    }
+  ],
+  "doctor_page": "doctor-route-page.md",
+  "review_handover": "curator-review-handover.md",
+  "responsive_checklist": "content-responsive-checklist.md",
+  "pdf_acceptance": "pdf-export-acceptance.md"
+}
