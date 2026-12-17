@@ -199,6 +199,14 @@ form > .screening-actions, .screening-result > .screening-actions { justify-cont
 .block-form label:not([data-selected]) > span[aria-hidden="true"] { box-shadow: 0 0 0 1px #77849a; }
 .block-form label[data-focus-visible] { outline: 2px solid #1449dc; outline-offset: 1px; }
 .question-row { padding: .7rem 0 .45rem; border-bottom: 1px solid var(--portal-panel-border); }
+.question-row[data-missing] {
+  margin-inline: -.5rem;
+  padding-inline: .5rem;
+  background: #fff7ed;
+  border-radius: .6rem;
+  box-shadow: inset 0 0 0 2px #c2410c;
+}
+.question-hint { display: block; margin-top: .2rem; color: #9a3412; font-size: .9rem; font-weight: 560; }
 .question-options { display: flex; flex-wrap: wrap; column-gap: .7rem; margin-top: .18rem; }
 .long-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
 .block-form .screening-actions { margin-top: 1rem; }

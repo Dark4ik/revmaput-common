@@ -151,6 +151,7 @@ function BlockForm({ draft, onDraftChange, blocks, index, token }: StepProps & {
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
+  const [highlighted, setHighlighted] = useState<string>()
   const { title, code, questions } = blocks[index]
   const last = index === blocks.length - 1
   const checks = questions.filter(isBinary)
@@ -196,15 +197,20 @@ function BlockForm({ draft, onDraftChange, blocks, index, token }: StepProps & {
     event.preventDefault()
     if (urgent) return void submit(draft, urgent.code)
     if (missing) {
-      const field = document.getElementById('row-' + missing.code)
-      field?.querySelector('input')?.focus({ preventScroll: true })
-      field?.scrollIntoView({ block: 'center' })
+      setHighlighted(missing.code)
+      // Wait until the inline hint is present before focusing and centering the whole group.
+      requestAnimationFrame(() => {
+        const field = document.getElementById('row-' + missing.code)
+        field?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus({ preventScroll: true })
+        field?.scrollIntoView({ block: 'center', inline: 'nearest' })
+      })
       return
     }
     void submit(draft)
   }
 
   function choose(question: string, value: string) {
+    if (question === highlighted) setHighlighted(undefined)
     const current = { ...draft, step: index, answers: { ...draft.answers, [question]: value } }
     onDraftChange(current)
     if (code === 'V' && value === 'yes') void submit(current, question)
@@ -233,9 +239,13 @@ function BlockForm({ draft, onDraftChange, blocks, index, token }: StepProps & {
           </fieldset>
         )}
         {choices.map(q => (
-          <div className="question-row" id={'row-' + q.code} key={q.code}>
+          <div className="question-row" id={'row-' + q.code} key={q.code} data-missing={highlighted === q.code || undefined}>
             <p id={'question-' + q.code}>{compactLabel(q.text)}</p>
+            {highlighted === q.code && (
+              <span className="question-hint" id="missing-answer" role="alert">Выберите один вариант</span>
+            )}
             <RadioGroup aria-labelledby={'question-' + q.code} name={q.code}
+              isInvalid={highlighted === q.code} aria-describedby={highlighted === q.code ? 'missing-answer' : undefined}
               className={'question-options' + (q.choices.some(item => compactLabel(item.label).length > 24) ? ' long-options' : '')}
               isRequired={q.required} isDisabled={pending || Boolean(urgent)} value={draft.answers[q.code] ?? null}
               onChange={value => choose(q.code, value)}>
