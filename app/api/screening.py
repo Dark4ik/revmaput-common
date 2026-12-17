@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.api.deps import DB
 from app.engine.questionnaire import get_questionnaire
 from app.engine.scoring import compute
-from app.models import ScreeningAnswer, ScreeningResult, ScreeningSession
+from app.models import ScreeningAnswer, ScreeningResult, ScreeningSession, AccessAudit
 from app.schemas import AnswerIn, AnswerOut, ResultOut, SessionStartOut
 
 router = APIRouter(prefix="/screening", tags=["screening"])
@@ -148,3 +148,48 @@ async def _complete(db: DB, s: ScreeningSession) -> None:
     from datetime import datetime, timezone
     s.status = "completed"
     s.completed_at = datetime.now(timezone.utc)
+
+
+from fastapi import Response
+from app.pdf.screening_report import build_screening_pdf
+
+@router.get(
+    "/sessions/{token}/result.pdf",
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def download_result_pdf(token: uuid.UUID, db: DB) -> Response:
+    s = await _get_session(db, token)
+    res = (await db.execute(
+        select(ScreeningResult).where(ScreeningResult.session_id == s.id)
+    )).scalar_one_or_none()
+    if res is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "result not ready")
+
+    # аудит экспорта медданных (Дополнение №1: action='export')
+    db.add(AccessAudit(
+        actor_user_id=s.user_id,
+        patient_id=s.user_id or s.id,
+        action="export",
+        object_type="screening_results",
+        object_id=str(res.id),
+    ))
+    await db.commit()
+
+    pdf_bytes = build_screening_pdf(
+        session_token=str(s.session_token),
+        level=res.level,
+        total_score=res.total_score,
+        block_scores=res.block_scores,
+        red_flag_codes=res.red_flag_codes,
+        weights_version=res.weights_version,
+        created_at=res.created_at.strftime("%d.%m.%Y %H:%M UTC"),
+    )
+    filename = f"rheuma-result-{str(s.session_token)[:8]}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
