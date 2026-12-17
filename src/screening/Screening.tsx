@@ -1,14 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { RiArrowLeftLine, RiArrowRightLine, RiFileList3Line } from '@remixicon/react'
-import { Form, Radio, RadioGroup } from 'react-aria-components'
+import { Form, RadioGroup } from 'react-aria-components'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/base/buttons/button'
 import { Checkbox } from '@/components/base/checkbox/checkbox'
+import { Radio } from '@/components/base/radio/radio'
 import { ProgressBar } from '@/components/base/progress/progress'
 import { PortalButton, PortalLink, PortalNotice } from '../PortalUi'
-import { completeSession, createSession, loadQuestions, saveAnswer, type QuestionBlock } from './api'
+import { completeSession, createSession, loadQuestions, saveAnswer, type Question, type QuestionBlock } from './api'
 import { emptyScreeningDraft, type ScreeningDraft } from './draft'
 import { Result } from './Result'
+import { compactLabel, statements } from './statements'
 
 const confirmation = 'Я понимаю, что анкета не заменяет консультацию врача'
 
@@ -141,13 +143,19 @@ function QuestionStep(props: StepProps) {
   return <BlockForm key={index} {...props} index={index} token={draft.sessionToken} />
 }
 
+function isBinary({ choices }: Question) {
+  return choices.length === 2 && choices.some(c => c.value === 'yes') && choices.some(c => c.value === 'no')
+}
+
 function BlockForm({ draft, onDraftChange, blocks, index, token }: StepProps & { index: number; token: string }) {
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
   const { title, code, questions } = blocks[index]
   const last = index === blocks.length - 1
-  const missing = questions.find(q => q.required && !draft.answers[q.code])
+  const checks = questions.filter(isBinary)
+  const choices = questions.filter(q => !isBinary(q))
+  const missing = choices.find(q => q.required && !draft.answers[q.code])
   const urgent = code === 'V' && questions.find(q => draft.answers[q.code] === 'yes')
 
   async function submit(current: ScreeningDraft, immediate?: string) {
@@ -158,7 +166,8 @@ function BlockForm({ draft, onDraftChange, blocks, index, token }: StepProps & {
       // A red flag closes the server session immediately. Never queue other answers after it.
       for (const q of questions) {
         if (immediate && immediate !== q.code) continue
-        const value = current.answers[q.code]
+        // The API requires explicit negatives, including when a check is cleared on a previous step.
+        const value = current.answers[q.code] ?? (isBinary(q) ? 'no' : undefined)
         if (!value) continue
         const saved = await saveAnswer(token, q.code, value)
         if (saved.is_red_flag_triggered) {
@@ -204,19 +213,34 @@ function BlockForm({ draft, onDraftChange, blocks, index, token }: StepProps & {
   return (
     <>
       <ProgressBar className="question-progress" label={`Этап ${index + 1} из ${blocks.length}`}
-        value={index + 1} maxValue={blocks.length} valueLabel={`${questions.filter(q => draft.answers[q.code]).length} из ${questions.length}`} />
+        value={index + 1} maxValue={blocks.length} showValueLabel={false} />
       <h2 id="screening-step-heading" tabIndex={-1}>{title}</h2>
-      {code === 'V' && <p className="flag-hint">При ответе «Да» сразу откроется результат.</p>}
       <Form onSubmit={next} validationBehavior="aria" className="block-form">
-        {questions.map(q => (
+        {checks.length > 0 && (
+          <fieldset className="symptom-list">
+            <legend>{code === 'G' ? 'Отметьте, что к вам относится' : 'Отметьте, что наблюдаете у себя'}</legend>
+            <p className="check-hint" id="check-hint">
+              {code === 'V' ? 'Если отметить любой пункт, сразу откроется результат.' : 'Без галочки — ответ «Нет».'}
+            </p>
+            {checks.map(q => (
+              <Checkbox key={q.code} name={q.code} id={'row-' + q.code} className="symptom-check"
+                aria-describedby={code === 'V' ? 'check-hint' : undefined}
+                isSelected={draft.answers[q.code] === 'yes'} isDisabled={pending || Boolean(urgent)}
+                onChange={checked => choose(q.code, checked ? 'yes' : 'no')}>
+                {statements.get(q.text) ?? q.text}
+              </Checkbox>
+            ))}
+          </fieldset>
+        )}
+        {choices.map(q => (
           <div className="question-row" id={'row-' + q.code} key={q.code}>
-            <p id={'question-' + q.code}>{q.text}</p>
+            <p id={'question-' + q.code}>{compactLabel(q.text)}</p>
             <RadioGroup aria-labelledby={'question-' + q.code} name={q.code}
-              className={'question-options' + (q.choices.some(item => item.label.length > 10) ? ' long-options' : '')}
+              className={'question-options' + (q.choices.some(item => compactLabel(item.label).length > 24) ? ' long-options' : '')}
               isRequired={q.required} isDisabled={pending || Boolean(urgent)} value={draft.answers[q.code] ?? null}
               onChange={value => choose(q.code, value)}>
               {q.choices.map(({ value, label }) => (
-                <Radio className="question-option" key={value} value={value}>{label}</Radio>
+                <Radio className="question-option" key={value} value={value}>{compactLabel(label)}</Radio>
               ))}
             </RadioGroup>
           </div>
@@ -226,7 +250,7 @@ function BlockForm({ draft, onDraftChange, blocks, index, token }: StepProps & {
           {!pending && !urgent && <PortalButton variant="secondary" to={index === 0 ? '/screening' : questionPath(index - 1)}
             leadingIcon={RiArrowLeftLine}>{index === 0 ? 'К вступлению' : 'Назад'}</PortalButton>}
           <Button type="submit" disabled={pending} trailingIcon={RiArrowRightLine}>
-            {pending ? 'Сохраняем…' : urgent ? 'Повторить' : missing ? 'К пропущенному вопросу' : last ? 'Получить результат' : 'Далее'}
+            {pending ? 'Сохраняем…' : urgent ? 'Повторить' : missing ? 'К пропущенному вопросу' : last ? 'Получить результат' : code === 'V' ? 'Ничего из этого' : 'Далее'}
           </Button>
         </div>
       </Form>
